@@ -279,10 +279,12 @@ partial class Core
     /// <summary>Puts the server in the multiplayer list, and its new address in the place of the old one when it has moved.</summary>
     void Servers()
     {
-        string address = Manifest.Text("server");
+        string address = Manifest.Text("server"), near = Near(address);
         string file = Path.Combine(Game, "servers.dat"), noted = Own("server.txt");
         if (address == "") return;
         string old = File.Exists(noted) ? File.ReadAllText(noted) : "";
+        // Once known to be the PC that hosts, it stays so while the server is off.
+        if (Ping(address) == null && (old == near || Ping(near) != null)) address = near;
         if (!File.Exists(file))
         {
             var made = new List<byte> { 10, 0, 0, 9 };
@@ -314,8 +316,18 @@ partial class Core
         return new[] { (byte)(raw.Length >> 8), (byte)raw.Length }.Concat(raw).ToArray();
     }
 
-    /// <summary>Asks the server how it is, the way the multiplayer list does. Null when it does not answer.</summary>
-    public static Bag Ping(string address)
+    /// <summary>The same server seen from the PC it runs on: many routers do not let you reach your own address from inside.</summary>
+    static string Near(string address) { return "localhost:" + (address.Contains(":") ? address.Split(':').Last() : "25565"); }
+
+    /// <summary>How the server is, from wherever it can be reached. Null when it is off, or when there is none.</summary>
+    public Bag State()
+    {
+        string address = Manifest == null ? "" : Manifest.Text("server");
+        return address == "" ? null : Ping(address) ?? Ping(Near(address));
+    }
+
+    /// <summary>Asks a server how it is, the way the multiplayer list does. Null when it does not answer.</summary>
+    static Bag Ping(string address)
     {
         string host = address;
         int port = 25565, colon = address.LastIndexOf(':');

@@ -159,6 +159,12 @@ assert kept["settings"] == {"x": [1, True, None, 2.5]} and kept["profiles"]["a"]
 send("2", "play.example.org")
 code, log = start("--prepare")
 assert b"play.example.org" in (HOME / "game/servers.dat").read_bytes() and first.encode() not in (HOME / "game/servers.dat").read_bytes() and "server silent" in log, log
+
+# on the PC that hosts, the public address may lead nowhere: the local one does, also later when the server is off
+near = f"localhost:{listener.getsockname()[1]}"
+send("2", f"127.0.0.2:{listener.getsockname()[1]}")
+code, log = start("--prepare")
+assert "server 3/20" in log and near.encode() in (HOME / "game/servers.dat").read_bytes(), log
 build.source = real
 
 # the server folder

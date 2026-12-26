@@ -28,6 +28,7 @@ This is a fan project. It is not connected to Mojang, Microsoft, or the makers o
 ## For the person who runs it
 
 - `Publish update.bat` sends the newest build to everybody and to the server. It shows what will change and asks before it does anything.
-- `publish.json` says where the game and the server folder are, and which address players connect to.
+- `Host server.bat` runs the server on this PC, opens its port on the router (UPnP) and tells every launcher the address, also when it changes. Type `stop` and press S to end it, and the port is closed again.
+- `publish.json` says where the game and the server folder are. `server_address` is only for a server that runs somewhere else.
 - `python test.py` checks installing and updating from start to finish without touching GitHub or Minecraft.
 - Keep the old releases. Files that did not change are still downloaded from them.

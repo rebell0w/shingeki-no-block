@@ -52,7 +52,7 @@ static class App
                 core.Update(all);
                 log.WriteLine("updated, due " + core.Due(true));
                 if (args.Contains("--prepare")) { core.Prepare(4); log.WriteLine("prepared"); }
-                Bag server = core.Manifest.Text("server") == "" ? null : Core.Ping(core.Manifest.Text("server"));
+                Bag server = core.State();
                 log.WriteLine("server " + (server == null ? "silent" : server.Get("players").Number("online") + "/" + server.Get("players").Number("max")));
                 return 0;
             }
@@ -186,8 +186,7 @@ class Screen
 
     async Task Ask()
     {
-        string address = core.Manifest == null ? "" : core.Manifest.Text("server");
-        Server(address == "" ? null : await Task.Run(() => Core.Ping(address)), address != "");
+        Server(await Task.Run(() => core.State()), core.Manifest != null && core.Manifest.Text("server") != "");
     }
 
     // ---- what it shows

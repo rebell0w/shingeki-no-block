@@ -219,7 +219,7 @@ def main():
     last = place.last()
     with tempfile.TemporaryDirectory(dir=game / "build") as work:  # same drive, so big files need no copy
         work = Path(work)
-        manifest, files = plan(client, last, place, version, neoforge, settings["server_address"], work)
+        manifest, files = plan(client, last, place, version, neoforge, settings["server_address"] or last.get("server", ""), work)
         what = changes(last, manifest)
         if what:
             print("\nIn this update:\n  " + "\n  ".join(what))
