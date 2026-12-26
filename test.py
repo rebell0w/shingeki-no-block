@@ -1,0 +1,178 @@
+"""Publishes to a folder instead of GitHub and lets the real launcher install and update from there.   python test.py"""
+import functools
+import http.server
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import build
+import publish
+
+ROOT = Path(tempfile.mkdtemp(prefix="snb-test-"))
+CLIENT, WEB, HOME, MC, SERVER = (ROOT / name for name in ("client", "web", "home", "minecraft", "server"))
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+WEB.mkdir()
+web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(WEB)))
+threading.Thread(target=web.serve_forever, daemon=True).start()
+URL = f"http://127.0.0.1:{web.server_port}"
+place = publish.Folder(WEB, URL)
+exe = ROOT / "player/ShingekiNoBlock.exe"
+publish.pieces = lambda neoforge, last: {"neoforge": neoforge}  # nothing from the internet in this test
+theirs = []
+
+
+def modrinth(path):  # stands in for the real one
+    theirs.append(path.name)
+    shutil.copy(path, WEB)
+    return f"{URL}/{path.name}"
+
+
+def put(path, text, root=CLIENT):
+    (root / path).parent.mkdir(parents=True, exist_ok=True)
+    (root / path).write_text(text)
+
+
+def send(version, address="", news=""):
+    last = place.last()
+    work = Path(tempfile.mkdtemp(dir=ROOT))
+    manifest, files = publish.plan(CLIENT, last, place, version, "21.1.268", address, work, modrinth)
+    files.append(publish.write(manifest, news, work))
+    place.put(manifest["build"], version, news, files)
+    return publish.changes(last, manifest), [f.name for f in files]
+
+
+def start(*args, source=URL + "/latest/manifest.json"):
+    env = os.environ | {"SNB_HOME": str(HOME), "SNB_SOURCE": source, "SNB_MINECRAFT": str(MC)}
+    code = subprocess.run([str(exe), "--headless", *args], env=env, timeout=60).returncode
+    return code, (HOME / "headless.log").read_text()
+
+
+def have():
+    game = HOME / "game"
+    return {p.relative_to(game).as_posix(): p.read_text() for p in game.rglob("*") if p.is_file() and p.name != "servers.dat"}
+
+
+# first install
+put("mods/beyondwalls-1.jar", "one")
+put("mods/sodium+x.jar", "sodium")
+put("config/beyondwalls/far.sqlite", "far")
+put("README.txt", "not for the game folder")
+what, up = send("1", news="Hello")
+assert len(what) == 4 and theirs == ["sodium+x.jar"] and not any("sodium" in name for name in up), (what, up)
+exe.parent.mkdir()
+shutil.copy(WEB / "latest/ShingekiNoBlock.exe", exe)
+code, log = start()
+assert code == 0 and have() == {"mods/beyondwalls-1.jar": "one", "mods/sodium+x.jar": "sodium", "config/beyondwalls/far.sqlite": "far"}, log
+
+# an update: one mod replaced, one gone, the player's own things stay, and nothing else goes up again
+put("mods/mine.jar", "my own", HOME / "game")
+put("options.txt", "keys", HOME / "game")
+(CLIENT / "mods/beyondwalls-1.jar").unlink()
+(CLIENT / "mods/sodium+x.jar").unlink()
+put("mods/beyondwalls-2.jar", "two")
+what, up = send("2")
+assert len(up) == 3 and len(theirs) == 1, up  # the mod, the launcher, the manifest
+code, log = start()
+assert code == 0 and have() == {"mods/beyondwalls-2.jar": "two", "mods/mine.jar": "my own", "options.txt": "keys", "config/beyondwalls/far.sqlite": "far"}, (log, have())
+assert "due False" in start()[1]
+
+# a file somebody broke is found by "Check all files"
+put("mods/beyondwalls-2.jar", "xxx", HOME / "game")
+assert start("--all")[0] == 0 and have()["mods/beyondwalls-2.jar"] == "two"
+
+# no connection: what was there still works
+code, log = start(source="http://127.0.0.1:9/manifest.json")
+assert code == 0 and "reached False" in log, log
+
+# a download that is not what it should be, or a path that leads elsewhere, changes nothing
+good = (WEB / "latest/manifest.json").read_text("utf-8")
+for change in (lambda f: f.update(sha256="0" * 64, size=1), lambda f: f.update(path="mods/../../../evil.txt"), lambda f: f.update(path="C:/evil.txt"), lambda f: f.update(sha256="../../evil", size=1)):
+    bad = json.loads(good)
+    change(bad["files"][-1])
+    (WEB / "latest/manifest.json").write_text(json.dumps(bad), "utf-8")
+    before = have()
+    code, log = start()
+    assert code == 1 and "Trouble" in log and have() == before, log
+(WEB / "latest/manifest.json").write_text(good, "utf-8")
+assert not list(ROOT.rglob("evil*"))
+
+# the launcher replaces itself, once
+real = build.source
+build.source = lambda: "something else"
+send("2")
+assert "launcher 1 " in start()[1]
+for _ in range(100):
+    time.sleep(.1)
+    try:
+        log = (HOME / "headless.log").read_text()
+    except OSError:
+        continue
+    if "launcher 2 " in log and "server" in log:
+        break
+else:
+    raise AssertionError(log)
+time.sleep(.5)
+assert "launcher 2 " in start()[1] and "renewed" not in start()[1]
+
+# the entry in Minecraft's launcher, the server in the list, and the server's answer
+(MC / "versions/neoforge-21.1.268").mkdir(parents=True)
+(MC / "versions/neoforge-21.1.268/neoforge-21.1.268.json").write_text("{}")
+(MC / "launcher_profiles.json").write_text(json.dumps({"profiles": {"a": {"name": "Größe <1>", "type": "custom"}}, "settings": {"x": [1, True, None, 2.5]}, "version": 3}), "utf-8")
+
+
+def answer(listener):
+    while True:
+        line = listener.accept()[0]
+        line.recv(1000)
+        text = json.dumps({"players": {"online": 3, "max": 20}, "description": "é" * 200}).encode()
+        size = lambda n: bytes([n & 127 | 128, n >> 7]) if n > 127 else bytes([n])
+        body = b"\0" + size(len(text)) + text
+        for part in (size(len(body)) + body[:50], body[50:]):  # in two pieces, as networks do
+            line.sendall(part)
+            time.sleep(.05)
+        line.close()
+
+
+listener = socket.create_server(("127.0.0.1", 0))
+threading.Thread(target=answer, args=(listener,), daemon=True).start()
+first = f"127.0.0.1:{listener.getsockname()[1]}"
+send("2", first)
+code, log = start("--prepare")
+assert code == 0 and "server 3/20" in log, log
+text = lambda s: struct.pack(">H", len(s)) + s.encode()
+assert (HOME / "game/servers.dat").read_bytes() == b"\x0a\0\0\x09" + text("servers") + b"\x0a\0\0\0\x01\x08" + text("ip") + text(first) + b"\x08" + text("name") + text("Shingeki no Block") + b"\0\0"
+kept = json.loads((MC / "launcher_profiles.json").read_text("utf-8"))
+assert kept["settings"] == {"x": [1, True, None, 2.5]} and kept["profiles"]["a"]["name"] == "Größe <1>" and kept["profiles"]["shingeki-no-block"]["gameDir"] == str(HOME / "game"), kept
+send("2", "play.example.org")
+code, log = start("--prepare")
+assert b"play.example.org" in (HOME / "game/servers.dat").read_bytes() and first.encode() not in (HOME / "game/servers.dat").read_bytes() and "server silent" in log, log
+build.source = real
+
+# the server folder
+for path, words in {"mods/beyondwalls-1.jar": "one", "mods/admin.jar": "mine", "world/level.dat": "world", "server.properties": "port"}.items():
+    put(path, words, SERVER)
+put("mods/beyondwalls-2.jar", "two", ROOT / "pack")
+put("config/beyondwalls/far.sqlite", "far", ROOT / "pack")
+assert not publish.running(SERVER)
+backup = publish.serve(ROOT / "pack", SERVER, 5)
+assert sorted(p.name for p in (SERVER / "mods").iterdir()) == ["admin.jar", "beyondwalls-2.jar"] and (SERVER / "server.properties").read_text() == "port"
+assert (backup / "world/level.dat").read_text() == "world" and (backup / "mods/beyondwalls-1.jar").read_text() == "one"
+with open(SERVER / "mods/admin.jar"):
+    assert publish.running(SERVER)
+
+web.shutdown()
+shutil.rmtree(ROOT, ignore_errors=True)
+print("all good")

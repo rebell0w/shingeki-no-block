@@ -1,0 +1,33 @@
+# Shingeki no Block 進撃のブロック
+
+![The launcher](art/launcher.png)
+
+A Minecraft server where humanity lives behind three walls, and can lose.
+Everybody plays in the same world. Fly on wires and gas, fight titans, keep the towns fed, and hold the walls. If they fall, the world starts over.
+
+## Play
+
+You need Windows and your own Minecraft: Java Edition.
+
+1. **[Download ShingekiNoBlock.exe](https://github.com/rebell0w/shingeki-no-block/releases/latest/download/ShingekiNoBlock.exe)** and put it where you like.
+2. Open it and press **Install**. It gets the mods and sets up Minecraft for you. The first time is about 600 MB.
+3. Minecraft's own launcher opens with *Shingeki no Block* selected. Press **Play** there.
+
+Windows may say it does not know this program, because it is not signed. Choose *More info*, then *Run anyway*.
+
+After that, just open the launcher. It updates the game and itself.
+
+Your other Minecraft worlds and settings are not touched. The game has its own folder, which you can open from *Settings*. Mods you add there yourself stay.
+
+## Mods it installs
+
+[Distant Horizons](https://modrinth.com/mod/distanthorizons), [Sodium](https://modrinth.com/mod/sodium), [Iris](https://modrinth.com/mod/iris), [JEI](https://modrinth.com/mod/jei) and [Complementary Reimagined](https://modrinth.com/shader/complementary-reimagined) come straight from their own pages on Modrinth.
+
+This is a fan project. It is not connected to Mojang, Microsoft, or the makers of Attack on Titan.
+
+## For the person who runs it
+
+- `Publish update.bat` sends the newest build to everybody and to the server. It shows what will change and asks before it does anything.
+- `publish.json` says where the game and the server folder are, and which address players connect to.
+- `python test.py` checks installing and updating from start to finish without touching GitHub or Minecraft.
+- Keep the old releases. Files that did not change are still downloaded from them.
