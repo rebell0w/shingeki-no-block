@@ -10,7 +10,7 @@ Everybody plays in the same world. Fly on wires and gas, fight titans, keep the 
 You need Windows and your own Minecraft: Java Edition.
 
 1. **[Download ShingekiNoBlock.exe](https://github.com/rebell0w/shingeki-no-block/releases/latest/download/ShingekiNoBlock.exe)** and put it where you like.
-2. Open it and press **Install**. It gets the mods and sets up Minecraft for you. The first time is about 600 MB.
+2. Open it and press **Install**. It gets the mods and sets up Minecraft for you. The first time is about 700 MB.
 3. Minecraft's own launcher opens with *Shingeki no Block* selected. Press **Play** there.
 
 Windows may say it does not know this program, because it is not signed. Choose *More info*, then *Run anyway*.

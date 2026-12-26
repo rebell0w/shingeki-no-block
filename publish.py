@@ -24,7 +24,7 @@ import build
 
 HERE = Path(__file__).parent
 FOLDERS = ("mods", "config", "shaderpacks", "resourcepacks")
-OURS = ("mods/beyondwalls-", "config/beyondwalls/")  # everything else belongs to somebody else and is fetched from Modrinth
+OURS = ("mods/beyondwalls-", "mods/paradis-music-", "config/beyondwalls/")  # everything else belongs to somebody else and is fetched from Modrinth
 GH = shutil.which("gh") or "C:/Program Files/GitHub CLI/gh.exe"
 
 
