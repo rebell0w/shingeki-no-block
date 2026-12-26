@@ -128,8 +128,22 @@ time.sleep(.5)
 assert "launcher 2 " in start()[1] and "renewed" not in start()[1]
 
 # the entry in Minecraft's launcher, the server in the list, and the server's answer
-(MC / "versions/neoforge-21.1.268").mkdir(parents=True)
-(MC / "versions/neoforge-21.1.268/neoforge-21.1.268.json").write_text("{}")
+java = MC / "runtime/java-runtime-delta/windows-x64/java-runtime-delta/bin/java.exe"  # stands in for NeoForge's installer, which adds an entry too
+java.parent.mkdir(parents=True)
+(ROOT / "java.cs").write_text("""using System.IO;
+class Java { static void Main(string[] args) {
+    string version = Path.Combine(args[3], "versions", "neoforge-21.1.268");
+    Directory.CreateDirectory(version);
+    File.WriteAllText(Path.Combine(version, "neoforge-21.1.268.json"), "{}");
+    foreach (string file in Directory.GetFiles(args[3], "launcher_profiles*.json")) {
+        string text = File.ReadAllText(file);
+        if (!text.Contains("NeoForge")) File.WriteAllText(file, text.Insert(text.IndexOf("{", text.IndexOf("profiles")) + 1, "\\"NeoForge\\":{\\"name\\":\\"NeoForge\\"},"));
+    }
+} }""")
+subprocess.run([str(build.NET / "csc.exe"), "/nologo", f"/out:{java}", str(ROOT / "java.cs")], check=True)
+(WEB / "installer.jar").write_text("installer")
+publish.pieces = lambda neoforge, last: {"neoforge": neoforge, "installer": {"url": URL + "/installer.jar", "sha256": publish.digest(WEB / "installer.jar"), "size": 9}}
+(MC / "launcher_profiles_microsoft_store.json").write_text('{"profiles": {"b": {"name": "b"}}}')
 (MC / "launcher_profiles.json").write_text(json.dumps({"profiles": {"a": {"name": "Größe <1>", "type": "custom"}}, "settings": {"x": [1, True, None, 2.5]}, "version": 3}), "utf-8")
 
 
@@ -155,7 +169,15 @@ assert code == 0 and "server 3/20" in log, log
 text = lambda s: struct.pack(">H", len(s)) + s.encode()
 assert (HOME / "game/servers.dat").read_bytes() == b"\x0a\0\0\x09" + text("servers") + b"\x0a\0\0\0\x01\x08" + text("ip") + text(first) + b"\x08" + text("name") + text("Shingeki no Block") + b"\0\0"
 kept = json.loads((MC / "launcher_profiles.json").read_text("utf-8"))
+assert set(kept["profiles"]) == {"a", "shingeki-no-block"} and set(json.loads((MC / "launcher_profiles_microsoft_store.json").read_text("utf-8"))["profiles"]) == {"b", "shingeki-no-block"}, kept
 assert kept["settings"] == {"x": [1, True, None, 2.5]} and kept["profiles"]["a"]["name"] == "Größe <1>" and kept["profiles"]["shingeki-no-block"]["gameDir"] == str(HOME / "game"), kept
+
+# a NeoForge entry that was there before is the player's own, and stays
+kept["profiles"]["NeoForge"] = {"name": "mine"}
+(MC / "launcher_profiles.json").write_text(json.dumps(kept), "utf-8")
+shutil.rmtree(MC / "versions")
+code, log = start("--prepare")
+assert code == 0 and (MC / "versions").exists() and json.loads((MC / "launcher_profiles.json").read_text("utf-8"))["profiles"]["NeoForge"] == {"name": "mine"}, log
 send("2", "play.example.org")
 code, log = start("--prepare")
 assert b"play.example.org" in (HOME / "game/servers.dat").read_bytes() and first.encode() not in (HOME / "game/servers.dat").read_bytes() and "server silent" in log, log

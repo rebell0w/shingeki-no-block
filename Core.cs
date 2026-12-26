@@ -197,10 +197,21 @@ partial class Core
         Directory.CreateDirectory(official.Root);
         string profiles = Path.Combine(official.Root, "launcher_profiles.json");
         if (!File.Exists(profiles)) Write(profiles, "{\"profiles\":{}}");
+        string[] lists = new[] { profiles, Path.Combine(official.Root, "launcher_profiles_microsoft_store.json") }.Where(File.Exists).ToArray();
         string version = "neoforge-" + Manifest.Text("neoforge");
-        if (!File.Exists(Path.Combine(official.Root, "versions", version, version + ".json"))) Neoforge(official.Root, version);
-        foreach (string file in new[] { profiles, Path.Combine(official.Root, "launcher_profiles_microsoft_store.json") })
-            if (File.Exists(file)) Enter(file, version, memory, official.Exe != null && Process.GetProcesses().Any(one => one.ProcessName.Equals("Minecraft", StringComparison.OrdinalIgnoreCase) || one.ProcessName == "MinecraftLauncher"));
+        if (!File.Exists(Path.Combine(official.Root, "versions", version, version + ".json")))
+        {
+            // The installer adds an entry of its own, without our mods, that is easily started by mistake. One that was there before is the player's.
+            string[] clean = lists.Where(file => !Entries(Profiles(file)).ContainsKey("NeoForge")).ToArray();
+            Neoforge(official.Root, version);
+            foreach (string file in clean)
+            {
+                Dictionary<string, object> all = Profiles(file);
+                if (Entries(all).Remove("NeoForge")) Write(file, Bag.Json().Serialize(all));
+            }
+        }
+        foreach (string file in lists)
+            Enter(file, version, memory, official.Exe != null && Process.GetProcesses().Any(one => one.ProcessName.Equals("Minecraft", StringComparison.OrdinalIgnoreCase) || one.ProcessName == "MinecraftLauncher"));
         Servers();
         return official;
     }
@@ -251,15 +262,24 @@ partial class Core
         return Directory.GetFiles(own, "java.exe", SearchOption.AllDirectories).First();
     }
 
-    /// <summary>Our entry in Minecraft's launcher, as the one used last so that it is the one selected. All others stay as they are.</summary>
-    void Enter(string file, string version, int memory, bool open)
+    /// <summary>The list of Minecraft's launcher, with everything else that is in the file.</summary>
+    static Dictionary<string, object> Profiles(string file)
     {
         var all = Bag.Json().DeserializeObject(File.ReadAllText(file)) as Dictionary<string, object>;
         if (all == null) throw new Trouble("Minecraft's launcher has a broken list of profiles. Open it once, then try again.");
         if (!all.ContainsKey("profiles") || !(all["profiles"] is Dictionary<string, object>)) all["profiles"] = new Dictionary<string, object>();
+        return all;
+    }
+
+    static Dictionary<string, object> Entries(Dictionary<string, object> all) { return (Dictionary<string, object>)all["profiles"]; }
+
+    /// <summary>Our entry in Minecraft's launcher, as the one used last so that it is the one selected. All others stay as they are.</summary>
+    void Enter(string file, string version, int memory, bool open)
+    {
+        Dictionary<string, object> all = Profiles(file);
         string now = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
         string java = "-Xmx" + memory + "G -XX:+UseG1GC";
-        var profiles = (Dictionary<string, object>)all["profiles"];
+        Dictionary<string, object> profiles = Entries(all);
         object ours;
         Bag old = new Bag(profiles.TryGetValue(PROFILE, out ours) ? ours : null);
         if (open) // It writes its own list back when it closes, so a change made now would be lost.
