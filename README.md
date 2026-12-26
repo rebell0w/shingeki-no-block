@@ -1,5 +1,7 @@
 # Shingeki no Block 進撃のブロック
 
+**[Join the Discord](https://discord.gg/QbbnSPR5p)** for help, news and people to play with.
+
 ![The launcher](art/launcher.png)
 
 A Minecraft server where humanity lives behind three walls, and can lose.
