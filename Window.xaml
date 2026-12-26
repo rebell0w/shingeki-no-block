@@ -24,14 +24,27 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
   </Grid.Resources>
-  <Image x:Name="Art" Stretch="UniformToFill" Height="696" VerticalAlignment="Top" HorizontalAlignment="Center"/>
+  <Grid x:Name="Art" Height="695.2" VerticalAlignment="Top" ClipToBounds="True" IsHitTestVisible="False">
+    <Image x:Name="sky" Stretch="Fill"/>
+    <Image x:Name="fire1" Stretch="Fill" Margin="-28,-60"/><Image x:Name="fire2" Stretch="Fill" Margin="-28,-60"/>
+    <Rectangle x:Name="blaze" Opacity="0"><Rectangle.Fill><RadialGradientBrush Center=".69,.36" GradientOrigin=".69,.36" RadiusX=".42" RadiusY=".62"><GradientStop Color="#D8FFA048"/><GradientStop Color="#80F0501C" Offset=".45"/><GradientStop Color="#00C02808" Offset="1"/></RadialGradientBrush></Rectangle.Fill></Rectangle>
+    <Grid x:Name="Titan" Width="1180" Margin="224,0,-224,0">
+      <Grid.OpacityMask><LinearGradientBrush StartPoint=".06,0" EndPoint=".30,0"><GradientStop Color="#00000000"/><GradientStop Color="#FF000000" Offset="1"/></LinearGradientBrush></Grid.OpacityMask>
+    </Grid>
+    <Image x:Name="steam1" Stretch="Fill" Margin="-62,-28"/><Image x:Name="steam2" Stretch="Fill" Margin="-62,-28"/>
+    <Canvas x:Name="Steam"/>
+    <Image x:Name="burst1" Stretch="Fill" Opacity="0" RenderTransformOrigin=".69,.6"/><Image x:Name="burst2" Stretch="Fill" Opacity="0" RenderTransformOrigin=".69,.6"/>
+    <Image x:Name="wall" Stretch="Fill"/>
+    <Canvas x:Name="Embers"/>
+  </Grid>
   <Rectangle Width="640" HorizontalAlignment="Left"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#D00B090A" Offset="0"/><GradientStop Color="#900B090A" Offset=".55"/><GradientStop Color="#000B090A" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
   <Border x:Name="Drag" Height="42" VerticalAlignment="Top" Background="#01000000"/>
   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
     <Button x:Name="Min" Style="{StaticResource Quiet}" Width="46" Height="36" AutomationProperties.Name="Minimize"><Path Data="M0,0 L11,0" Stroke="#EDE6DA" StrokeThickness="1.4"/></Button>
     <Button x:Name="Close" Style="{StaticResource Quiet}" Width="46" Height="36" AutomationProperties.Name="Close"><Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="#EDE6DA" StrokeThickness="1.4"/></Button>
   </StackPanel>
-  <Image x:Name="Logo" Width="516" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="42,40,0,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+  <Image x:Name="letters" Width="516" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="42,40,0,0"/>
+  <Image x:Name="crumbs" Width="516" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="42,40,0,0" IsHitTestVisible="False" RenderTransformOrigin=".96,.35"/>
   <StackPanel x:Name="News" Width="430" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="46,314,0,0"/>
   <Border Height="112" VerticalAlignment="Bottom" Background="#F2100D0E" BorderBrush="#3A2A26" BorderThickness="0,1,0,0">
     <Grid Margin="42,0,30,0">

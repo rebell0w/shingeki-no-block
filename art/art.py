@@ -1,7 +1,7 @@
 """Draws the logo and the key art from the game's own pictures.   python art.py"""
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageEnhance
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = Path(__file__).parent
 STONE = Image.open(HERE / "wallstone.png").convert("RGB")
@@ -81,16 +81,6 @@ def logo():
     return out.crop(out.getbbox())
 
 
-def key(img, sky):
-    """Cuts what is not sky out of a picture with a flat one."""
-    a = np.asarray(img.convert("RGB"), float)
-    far = np.linalg.norm(a - np.array(sky, float), axis=2)
-    alpha = Image.fromarray(np.clip((far - 30) * 9, 0, 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(.8))
-    out = img.convert("RGBA")
-    out.putalpha(alpha)
-    return out
-
-
 def noise(w, h, scale, seed):
     r, out = np.random.default_rng(seed), np.zeros((h, w))
     for o in range(5):
@@ -99,34 +89,49 @@ def noise(w, h, scale, seed):
     return (out - out.min()) / (out.max() - out.min())
 
 
+def split(logo):
+    """The letters, and the blocks that have come off, which float in the launcher."""
+    solid = Image.fromarray(np.where(np.asarray(logo.getchannel("A")) > 8, 255, 0).astype(np.uint8)).copy()  # a copy can be painted on
+    crumbs = np.zeros((logo.height, logo.width), bool)
+    for x in range(logo.width - 1, logo.width * 3 // 4, -2):
+        for y in range(0, logo.height * 3 // 4, 2):
+            if solid.getpixel((x, y)) == 255:
+                ImageDraw.floodfill(solid, (x, y), 100)
+                piece = np.asarray(solid) == 100
+                crumbs |= piece & (piece.sum() < 6000)
+                ImageDraw.floodfill(solid, (x, y), 0)
+    out = []
+    for keep in (~crumbs, crumbs):
+        part = logo.copy()
+        part.putalpha(Image.fromarray(np.where(keep, np.asarray(logo.getchannel("A")), 0).astype(np.uint8)))
+        out.append(part)
+    return out
+
+
 def scene(W=2580, H=1520):
+    """What the launcher moves against each other, from the back to the front."""
+    def cloud(colour, strength):
+        """Soft, so a quarter of the size will do."""
+        return Image.fromarray(np.dstack([np.full((H, W), c) for c in colour] + [np.clip(strength, 0, 235)]).astype(np.uint8), "RGBA").resize((W // 4, H // 4), Image.BOX)
+
+    def placed(what, left, top):
+        full = Image.new("RGBA", (W, H))
+        full.paste(what, (left, top))
+        return full
+
     y, x = np.mgrid[0:H, 0:W]
     glow = np.exp(-(((x - W * .69) / 900) ** 2 + ((y - H * .50) / 560) ** 2))
     smoke = noise(W, H, 900, 3) * .75 + noise(W, H, 260, 4) * .25
     s = np.clip(glow * (.35 + 1.0 * smoke), 0, 1)[..., None]
     sky = np.array([13, 12, 14]) * (1 - s) + np.array([222, 78, 46]) * s + (smoke[..., None] - .5) * 16
-    art = Image.fromarray(np.clip(sky, 0, 255).astype(np.uint8)).convert("RGBA")
+    layers = {"sky": Image.fromarray(np.clip(sky, 0, 255).astype(np.uint8)).resize((W // 2, H // 2), Image.BOX)}
+    for name, seed in (("fire1", 21), ("fire2", 22)):
+        layers[name] = cloud((240, 104, 56), np.clip((noise(W, H, 620, seed) - .45) * 2.6, 0, 1) * np.clip(glow * 1.25 - .12, 0, 1) * 230)
 
-    bust = Image.open(HERE / "colossal.png")
-    bust = key(bust, bust.getpixel((12, 12)))
-    bust = bust.resize((round(bust.width * 2.05), round(bust.height * 2.05)), Image.LANCZOS)
-    alpha = bust.getchannel("A")
-    body = np.asarray(ImageEnhance.Contrast(bust.convert("RGB")).enhance(1.25), float)
-    h, w = body.shape[:2]
-    yy, xx = np.mgrid[0:h, 0:w]
-    body *= (.42 + .62 * np.clip(1 - yy / h * .9, 0, 1) * np.clip(1.15 - np.abs(xx / w - .5) * 1.1, 0, 1))[..., None]
-    rim = np.clip(np.asarray(alpha, float) - np.asarray(alpha.filter(ImageFilter.GaussianBlur(16)), float), 0, 255)[..., None] / 255
-    body = body + rim * np.array([255, 130, 80]) * .9
-    bust = Image.fromarray(np.clip(body, 0, 255).astype(np.uint8)).convert("RGBA")
-    side = np.clip(np.minimum(xx, w - 1 - xx) / 240, 0, 1) ** 1.4
-    bust.putalpha(Image.fromarray((np.asarray(alpha, float) * side).astype(np.uint8)))
-    bx = round(W * .69 - bust.width / 2)
-    art.alpha_composite(bust, (bx, 30))
-    # Steam between it and the wall.
-    n = noise(W, H, 420, 9)
-    steam = np.clip((n - .42) * 2.2, 0, 1) * np.exp(-((y - H * .60) / 150) ** 2) * np.exp(-((x - W * .69) / 1000) ** 2)
-    layer = np.dstack([np.full((H, W), c) for c in (236, 170, 140)] + [np.clip(steam * 200, 0, 235)]).astype(np.uint8)
-    art.alpha_composite(Image.fromarray(layer, "RGBA"))
+    # Steam between the titan and the wall.
+    where = np.exp(-((y - H * .60) / 165) ** 2) * np.exp(-((x - W * .69) / 1000) ** 2)
+    for name, seed in (("steam1", 9), ("steam2", 14)):
+        layers[name] = cloud((236, 170, 140), np.clip((noise(W, H, 420, seed) - .40) * 2.8, 0, 1) * where * 235)
 
     gate = Image.open(HERE / "gate.png").convert("RGB")
     a = np.asarray(gate, float)
@@ -159,21 +164,21 @@ def scene(W=2580, H=1520):
     wall = Image.fromarray(np.clip(wall, 0, 255).astype(np.uint8)).convert("RGBA")
     wall.putalpha(mask)
     ox, oy = round(W * .69 - size[0] * .49), round(H * .545)
-    art.alpha_composite(wall.crop((max(0, -ox), 0, min(size[0], W - ox), min(size[1], H - oy))), (max(0, ox), oy))
-    # Embers.
-    sparks = Image.new("RGBA", art.size)
-    d = ImageDraw.Draw(sparks)
-    for _ in range(190):
-        px, py, s = rng.normal(W * .66, 620), rng.uniform(0, H), rng.choice([3, 4, 6, 9], p=[.45, .3, .18, .07])
-        d.rectangle((px, py, px + s, py + s), fill=(255, int(rng.integers(120, 210)), 90, int(rng.integers(70, 230))))
-    art.alpha_composite(sparks)
-    return art.convert("RGB")
+    layers["wall"] = placed(wall, ox, oy)
+    return layers
 
 
 if __name__ == "__main__":
-    logo().save(HERE / "logo.png")
+    whole = logo()
+    whole.save(HERE / "logo.png")
+    for name, part in zip(("letters", "crumbs"), split(whole)):
+        part.save(HERE / f"{name}.png", optimize=True)
     mark = word("B", 200, 22)
     icon = Image.new("RGBA", (256, 256), (20, 16, 18, 255))
     icon.alpha_composite(mark.resize((round(mark.width * 208 / mark.height), 208), Image.LANCZOS), (128 - round(mark.width * 104 / mark.height), 24))
     icon.save(HERE / "icon.ico", sizes=[(256, 256), (48, 48), (32, 32), (16, 16)])
-    scene().save(HERE / "art.jpg", quality=92)
+    for name, layer in scene().items():
+        if name == "sky":
+            layer.save(HERE / "sky.jpg", quality=93)
+        else:
+            layer.save(HERE / f"{name}.png", optimize=True)
