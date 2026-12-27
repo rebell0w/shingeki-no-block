@@ -84,9 +84,9 @@ def tell(address):
     """Everybody's launcher learns the address from the published list. Only that line changes, never the game."""
     repo = json.loads((publish.HERE / "publish.json").read_text("utf-8"))["repo"]
     last = publish.GitHub(repo).last()
-    if not last or last["server"] == address:
+    if not last or not last.get("server") and publish.unlock(last.get("locked", "")) == address:
         return False
-    last["server"] = address
+    last["server"], last["locked"] = "", publish.lock(address)
     with tempfile.TemporaryDirectory() as work:
         publish.gh("release", "upload", f"v{last['build']}", publish.write(last, "", Path(work)), "-R", repo, "--clobber")
     return True
@@ -107,6 +107,7 @@ def main():
             print("Every launcher has been told." if tell(address) else "Every launcher knows this address already.")
         except (publish.Stop, OSError) as problem:
             print(f"The launchers could not be told ({problem}). Friends can type the address in themselves.")
+        print(f"The code players type into the launcher: {publish.code()}")
         print("Commands: stop, whitelist add NAME, whitelist off\n")
         while True:
             subprocess.run(["java", f"@{server / 'user_jvm_args.txt'}", f"@{neoforge.relative_to(server) / 'win_args.txt'}", "nogui"], cwd=server)

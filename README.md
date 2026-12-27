@@ -21,6 +21,10 @@ After that, just open the launcher. It updates the game and itself.
 
 Your other Minecraft worlds and settings are not touched. The game has its own folder, which you can open from *Settings*. Mods you add there yourself stay.
 
+## Joining the server
+
+You can play alone right away. The server is for people who are let in: they get a join code in the [Discord](https://discord.gg/QbbnSPR5p). Press *Enter join code* in the launcher and type it in once.
+
 ## Mods it installs
 
 [Distant Horizons](https://modrinth.com/mod/distanthorizons), [Sodium](https://modrinth.com/mod/sodium), [Iris](https://modrinth.com/mod/iris), [JEI](https://modrinth.com/mod/jei), [Just Zoom](https://modrinth.com/mod/just-zoom) with [Konkrete](https://modrinth.com/mod/konkrete) and [Complementary Reimagined](https://modrinth.com/shader/complementary-reimagined) come straight from their own pages on Modrinth.
@@ -31,6 +35,7 @@ This is a fan project. It is not connected to Mojang, Microsoft, or the makers o
 
 - `Publish update.bat` sends the newest build to everybody and to the server. It shows what will change and asks before it does anything.
 - `Host server.bat` runs the server on this PC, opens its port on the router (UPnP) and tells every launcher the address, also when it changes. Type `stop` and press S to end it, and the port is closed again.
+- The server's address is only published scrambled. `join-code.txt` holds the code that opens it. It is made by itself, is never uploaded, and both programs show it. Delete it to get a new code: then everybody needs the new one.
 - `publish.json` says where the game and the server folder are. `server_address` is only for a server that runs somewhere else.
 - `python test.py` checks installing and updating from start to finish without touching GitHub or Minecraft.
 - Keep the old releases. Files that did not change are still downloaded from them.

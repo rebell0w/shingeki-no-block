@@ -50,11 +50,13 @@ static class App
             {
                 log.WriteLine("reached " + core.Look() + " build " + core.Manifest.Number("build") + " launcher " + Core.VERSION + " due " + core.Due(all));
                 if (!args.Contains("--updated") && core.Renew(Assembly.GetExecutingAssembly().Location, "--headless --updated")) { log.WriteLine("renewed"); return 0; }
+                int code = Array.IndexOf(args, "--code") + 1;
+                if (code > 0) log.WriteLine("code " + core.Enter(args[code]));
                 core.Update(all);
                 log.WriteLine("updated, due " + core.Due(true));
                 if (args.Contains("--prepare")) { core.Prepare(4); log.WriteLine("prepared"); }
                 Bag server = core.State();
-                log.WriteLine("server " + (server == null ? "silent" : server.Get("players").Number("online") + "/" + server.Get("players").Number("max")));
+                log.WriteLine("server " + (core.Locked ? "locked" : server == null ? "silent" : server.Get("players").Number("online") + "/" + server.Get("players").Number("max")));
                 return 0;
             }
             catch (Exception problem) { log.WriteLine("FAILED " + problem); return 1; }
@@ -65,6 +67,7 @@ static class App
 class Screen
 {
     const int SEGMENTS = 32;
+    const string ASK = "It is in the Discord, for people who are let in. You can play alone without it.", THANKS = "The server is open to you. Press Play, then choose Multiplayer.";
     static readonly Brush LIT = Paint("#E2552F"), DARK = Paint("#332A28"), GOOD = Paint("#7FBF6A"), BAD = Paint("#8A7F76");
 
     public readonly Window Window = new Window();
@@ -116,7 +119,8 @@ class Screen
         var bar = Find<System.Windows.Controls.Primitives.UniformGrid>("Bar");
         for (int i = 0; i < SEGMENTS; i++) bar.Children.Add(new Rectangle { Margin = new Thickness(0, 0, 2, 0), Fill = DARK });
         Memory(Remembered());
-        Server(null, false);
+        Find<TextBlock>("CodeSays").Text = ASK;
+        Server(null, false, false);
         if (core == null) return;
 
         Window.Title = "Shingeki no Block";
@@ -133,6 +137,15 @@ class Screen
         Find<Button>("Min").Click += delegate { Window.WindowState = WindowState.Minimized; };
         Find<Button>("Close").Click += delegate { Window.Close(); };
         Find<Button>("Options").Click += delegate { Border panel = Find<Border>("Panel"); panel.Visibility = panel.IsVisible ? Visibility.Collapsed : Visibility.Visible; };
+        Find<Button>("Unlock").Click += delegate { Find<Border>("Panel").Visibility = Visibility.Visible; Find<TextBox>("Code").Focus(); };
+        Find<TextBox>("Code").TextChanged += async delegate
+        {
+            string code = Find<TextBox>("Code").Text;
+            if (code.Count(char.IsLetterOrDigit) < 16) { Find<TextBlock>("CodeSays").Text = ASK; return; }
+            if (!core.Enter(code)) { Find<TextBlock>("CodeSays").Text = "That is not the code. Look in the Discord for the newest one."; return; }
+            Find<TextBlock>("CodeSays").Text = THANKS;
+            await Ask();
+        };
         Find<Slider>("Memory").ValueChanged += delegate { Memory((int)Find<Slider>("Memory").Value); File.WriteAllText(MemoryFile(), "" + (int)Find<Slider>("Memory").Value); };
         Find<Button>("Folder").Click += delegate { Process.Start("explorer.exe", "\"" + core.Game + "\""); };
         Find<Button>("Repair").Click += async delegate { Find<Border>("Panel").Visibility = Visibility.Collapsed; await Work(false, true, true); };
@@ -330,7 +343,7 @@ class Screen
 
     async Task Ask()
     {
-        Server(await Task.Run(() => core.State()), core.Manifest != null && core.Manifest.Text("server") != "");
+        Server(await Task.Run(() => core.State()), core.Known, core.Locked);
     }
 
     // ---- what it shows
@@ -359,12 +372,15 @@ class Screen
         Find<TextBlock>("Version").Text = "Game " + manifest.Text("version") + ", launcher " + Core.VERSION;
     }
 
-    void Server(Bag state, bool known)
+    void Server(Bag state, bool known, bool locked)
     {
+        Find<Button>("Unlock").Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
+        Find<StackPanel>("CodeRow").Visibility = known ? Visibility.Visible : Visibility.Collapsed;
+        if (known && !locked) Find<TextBlock>("CodeSays").Text = THANKS;
         Find<Rectangle>("Dot").Fill = state != null ? GOOD : BAD;
-        Find<TextBlock>("Server").Text = state != null ? "Server online" : known ? "Server offline" : "No server yet";
+        Find<TextBlock>("Server").Text = state != null ? "Server online" : locked ? "Server locked" : known ? "Server offline" : "No server yet";
         Bag players = state == null ? null : state.Get("players");
-        Find<TextBlock>("Players").Text = state != null ? players.Number("online") + " of " + players.Number("max") + " players" : known ? "You can still play alone" : "Play alone for now";
+        Find<TextBlock>("Players").Text = state != null ? players.Number("online") + " of " + players.Number("max") + " players" : locked ? "You need the join code" : known ? "You can still play alone" : "Play alone for now";
     }
 
     string MemoryFile() { return System.IO.Path.Combine(core.Home, "memory.txt"); }
@@ -388,17 +404,19 @@ class Screen
         Bag sample = Bag.Parse("{\"version\":\"0.8.0\",\"news\":[{\"version\":\"0.8.0\",\"date\":\"25 December\",\"text\":\"Wagons carry food and timber between the towns, and the people rebuild what was broken.\"},"
             + "{\"version\":\"0.7.0\",\"date\":\"25 December\",\"text\":\"The war story: eight chapters from the first red flare to the last battle.\"}]}");
         Bag online = Bag.Parse("{\"players\":{\"online\":3,\"max\":20}}");
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 7; i++)
         {
             var screen = new Screen(null, null, true);
             Button go = screen.Find<Button>("Go");
             screen.News(sample);
-            screen.Server(i == 1 || i == 3 ? online : null, i == 0);
+            screen.Server(i == 1 || i == 3 ? online : null, i == 0 || i == 3 || i > 4, i > 4);
             if (i == 0) { go.Content = "INSTALL"; screen.Say("Ready to install", "About 47 MB. You need your own Minecraft: Java Edition.", -2); }
             if (i == 1) { go.Content = "ONE MOMENT"; go.IsEnabled = false; screen.Say("Downloading version 0.8.0", "58%", .58); }
             if (i == 2) screen.Say("Ready to play", "Version 0.8.0", -2);
             if (i == 3) { screen.Say("Ready to play", "Version 0.8.0", -2); screen.Find<Border>("Panel").Visibility = Visibility.Visible; }
             if (i == 4) screen.Say("That did not work", "Minecraft's own launcher is not on this PC. Get it from minecraft.net/download, sign in once, then press the button again.", -2);
+            if (i > 4) screen.Say("Ready to play", "Version 0.8.0", -2);
+            if (i == 6) { screen.Find<Border>("Panel").Visibility = Visibility.Visible; screen.Find<TextBox>("Code").Text = "ABCD-EFGH-JK"; }
             screen.life.SeekAlignedToLastTick(screen.root, TimeSpan.FromSeconds(i * 1.7), TimeSeekOrigin.BeginTime);
             screen.root.Measure(new Size(1180, 700));
             screen.root.Arrange(new Rect(0, 0, 1180, 700));

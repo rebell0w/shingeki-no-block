@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 import build
+import host
 import publish
 
 ROOT = Path(tempfile.mkdtemp(prefix="snb-test-"))
@@ -32,6 +33,7 @@ place = publish.Folder(WEB, URL)
 exe = ROOT / "player/ShingekiNoBlock.exe"
 publish.pieces = lambda neoforge, last: {"neoforge": neoforge}  # nothing from the internet in this test
 theirs = []
+publish.CODE = ROOT / "join-code.txt"
 
 
 def modrinth(path):  # stands in for the real one
@@ -164,8 +166,14 @@ listener = socket.create_server(("127.0.0.1", 0))
 threading.Thread(target=answer, args=(listener,), daemon=True).start()
 first = f"127.0.0.1:{listener.getsockname()[1]}"
 send("2", first)
+public = (WEB / "latest/manifest.json").read_text("utf-8")
+assert first not in public and json.loads(public)["server"] == "" and publish.unlock(json.loads(public)["locked"]) == first and publish.lock(first) != publish.lock(first), public
 code, log = start("--prepare")
-assert code == 0 and "server 3/20" in log, log
+assert code == 0 and "server locked" in log and not (HOME / "game/servers.dat").exists(), log  # plays on without the code
+code, log = start("--prepare", "--code", "AAAA-BBBB-CCCC-DDDD")
+assert code == 0 and "code False" in log and "server locked" in log and not (HOME / "code.txt").exists(), log
+code, log = start("--prepare", "--code", publish.code().lower().replace("-", " "))  # as people type it
+assert code == 0 and "code True" in log and "server 3/20" in log, log
 text = lambda s: struct.pack(">H", len(s)) + s.encode()
 assert (HOME / "game/servers.dat").read_bytes() == b"\x0a\0\0\x09" + text("servers") + b"\x0a\0\0\0\x01\x08" + text("ip") + text(first) + b"\x08" + text("name") + text("Shingeki no Block") + b"\0\0"
 kept = json.loads((MC / "launcher_profiles.json").read_text("utf-8"))
@@ -181,6 +189,34 @@ assert code == 0 and (MC / "versions").exists() and json.loads((MC / "launcher_p
 send("2", "play.example.org")
 code, log = start("--prepare")
 assert b"play.example.org" in (HOME / "game/servers.dat").read_bytes() and first.encode() not in (HOME / "game/servers.dat").read_bytes() and "server silent" in log, log
+
+# the address stays when an update does not name one, also the first time, when the last list still says it openly
+same = json.loads((WEB / "latest/manifest.json").read_text("utf-8"))["locked"]
+send("2")
+assert json.loads((WEB / "latest/manifest.json").read_text("utf-8"))["locked"] == same
+old = json.loads((WEB / "latest/manifest.json").read_text("utf-8"))
+del old["locked"]
+manifest, _ = publish.plan(CLIENT, old | {"server": "10.1.2.3:25580"}, place, "2", "21.1.268", "", Path(tempfile.mkdtemp(dir=ROOT)), modrinth)
+assert manifest["server"] == "" and publish.unlock(manifest["locked"]) == "10.1.2.3:25580"
+
+# the host tells everybody a new address, once, and never openly
+sent = []
+publish.GitHub = lambda repo: type("GitHub", (), {"last": lambda self: json.loads(json.dumps(old))})()
+publish.gh = lambda *args: sent.append(Path(args[3]).read_text("utf-8"))
+old["server"] = "10.1.2.3:25580"
+assert host.tell("10.1.2.3:25580") and "10.1.2.3" not in sent[0]
+old = json.loads(sent[0])
+assert not host.tell("10.1.2.3:25580") and host.tell("10.9.9.9:25580") and publish.unlock(json.loads(sent[1])["locked"]) == "10.9.9.9:25580" and len(sent) == 2
+
+# a new code locks out everybody who only has the old one, and leaves their server list alone
+was = (HOME / "game/servers.dat").read_bytes()
+before = publish.code()
+publish.CODE.unlink()
+assert publish.code() != before
+send("2", first)
+code, log = start("--prepare")
+assert code == 0 and "server locked" in log and (HOME / "game/servers.dat").read_bytes() == was, log
+assert "code True" in start("--code", publish.code())[1]
 
 # on the PC that hosts, the public address may lead nowhere: the local one does, also later when the server is off
 near = f"localhost:{listener.getsockname()[1]}"

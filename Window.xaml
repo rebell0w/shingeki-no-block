@@ -58,12 +58,17 @@
       <StackPanel Grid.Column="2" VerticalAlignment="Center" Width="236">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Rectangle x:Name="Dot" Width="9" Height="9" Margin="0,1,8,0"/><TextBlock x:Name="Server" FontSize="14" FontWeight="SemiBold"/></StackPanel>
         <TextBlock x:Name="Players" FontSize="13" Foreground="#B5AA9D" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
-        <Button x:Name="Options" Style="{StaticResource Quiet}" Content="Settings" HorizontalAlignment="Right" Margin="0,4,-10,0"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,-10,0"><Button x:Name="Unlock" Style="{StaticResource Quiet}" Content="Enter join code" Visibility="Collapsed"/><Button x:Name="Options" Style="{StaticResource Quiet}" Content="Settings"/></StackPanel>
       </StackPanel>
     </Grid>
   </Border>
   <Border x:Name="Panel" Visibility="Collapsed" Width="330" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,30,124" Background="#F7171314" BorderBrush="#4A3631" BorderThickness="1" Padding="20,16">
     <StackPanel>
+      <StackPanel x:Name="CodeRow" Margin="0,0,0,16">
+        <TextBlock Text="Join code for the server"/>
+        <TextBox x:Name="Code" MaxLength="40" CharacterCasing="Upper" FontFamily="Consolas" FontSize="17" Padding="8,6" Margin="0,8,0,6" Background="#0E0C0D" Foreground="#EDE6DA" CaretBrush="#EDE6DA" BorderBrush="#4A3631" AutomationProperties.Name="Join code for the server"/>
+        <TextBlock x:Name="CodeSays" FontSize="12" Foreground="#B5AA9D" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      </StackPanel>
       <DockPanel><TextBlock x:Name="MemoryText" DockPanel.Dock="Right" FontWeight="SemiBold"/><TextBlock Text="Memory for the game"/></DockPanel>
       <Slider x:Name="Memory" Minimum="3" Maximum="12" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,8,0,4" AutomationProperties.Name="Memory for the game in gigabytes"/>
       <StackPanel Orientation="Horizontal" Margin="-10,8,0,0"><Button x:Name="Folder" Style="{StaticResource Quiet}" Content="Open game folder"/><Button x:Name="Repair" Style="{StaticResource Quiet}" Content="Check all files"/></StackPanel>

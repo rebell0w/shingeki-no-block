@@ -6,11 +6,14 @@
   3. puts the changed files in a new GitHub release, which stays hidden until it is complete,
   4. copies the new mods to the server folder, after a backup.
 """
+import base64
 import datetime
 import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -25,6 +28,7 @@ import build
 HERE = Path(__file__).parent
 FOLDERS = ("mods", "config", "shaderpacks", "resourcepacks")
 OURS = ("mods/beyondwalls-", "mods/paradis-music-", "config/beyondwalls/")  # everything else belongs to somebody else and is fetched from Modrinth
+CODE = HERE / "join-code.txt"  # never in the repository: whoever has it can read the server's address
 GH = shutil.which("gh") or "C:/Program Files/GitHub CLI/gh.exe"
 
 
@@ -92,6 +96,39 @@ class Folder:
                 shutil.copy(file, to)
 
 
+def code():
+    """What players type into the launcher to reach the server. Made once. After deleting the file everybody needs the new one."""
+    if not CODE.exists():
+        CODE.write_text("-".join("".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(4)) for _ in range(4)))
+    return CODE.read_text().strip()
+
+
+def word(kind, of):
+    """The launcher does the same in Core.Unlock."""
+    return hmac.digest(hashlib.sha256(b"shingeki-no-block " + re.sub("[^A-Z2-9]", "", code().upper()).encode()).digest(), bytes([kind]) + of, "sha256")
+
+
+def mix(data, nonce):
+    return bytes(a ^ b for a, b in zip(data, word(1, nonce) + word(2, nonce)))
+
+
+def lock(address):
+    """The address as everybody may see it: the list is public, and the server stands in somebody's home."""
+    raw, nonce = address.encode(), secrets.token_bytes(16)
+    if len(raw) > 64:
+        raise Stop("The server's address is too long.")
+    shut = nonce + mix(raw.ljust(64, b"\0"), nonce)
+    return base64.b64encode(shut + word(0, shut)[:16]).decode()
+
+
+def unlock(locked):
+    """The address again, or nothing when it was locked with another code."""
+    data = base64.b64decode(locked)
+    if len(data) != 96 or not hmac.compare_digest(word(0, data[:80])[:16], data[80:]):
+        return ""
+    return mix(data[16:80], data[:16]).rstrip(b"\0").decode()
+
+
 def modrinth(path):
     try:
         found = json.loads(fetch("https://api.modrinth.com/v2/version_file/" + digest(path, "sha1")))
@@ -143,7 +180,10 @@ def plan(client, last, place, version, neoforge, address, work, link=modrinth):
     launcher |= {"sha256": digest(exe), "size": exe.stat().st_size, "url": place.url(number, exe.name)}
     upload.append(exe)  # always, so that the link to the newest one keeps working
 
-    manifest = {"build": number, "version": version, "server": address, "launcher": launcher, **pieces(neoforge, last), "files": files, "news": last.get("news", [])}
+    address = address or last.get("server", "")
+    locked = last.get("locked", "") if address in ("", unlock(last.get("locked", ""))) else lock(address)
+    # "server" stays empty: launchers from before the join code would show it, and so could anybody.
+    manifest = {"build": number, "version": version, "server": "", "locked": locked, "launcher": launcher, **pieces(neoforge, last), "files": files, "news": last.get("news", [])}
     return manifest, upload
 
 
@@ -161,8 +201,8 @@ def changes(last, manifest):
     lines = [("new      " if path not in old else "changed  ") + path for path in new if old.get(path) != new[path]] + ["removed  " + path for path in old if path not in new]
     if last.get("launcher", {}).get("version") != manifest["launcher"]["version"]:
         lines.append(f"changed  the launcher itself (now {manifest['launcher']['version']})")
-    if last.get("server", "") != manifest["server"]:
-        lines.append(f"changed  server address: {manifest['server'] or 'none'}")
+    if last.get("locked", "") != manifest["locked"]:
+        lines.append(f"changed  server address: {unlock(manifest['locked'])}, locked with the code {code()}")
     return lines
 
 
@@ -219,7 +259,7 @@ def main():
     last = place.last()
     with tempfile.TemporaryDirectory(dir=game / "build") as work:  # same drive, so big files need no copy
         work = Path(work)
-        manifest, files = plan(client, last, place, version, neoforge, settings["server_address"] or last.get("server", ""), work)
+        manifest, files = plan(client, last, place, version, neoforge, settings["server_address"], work)
         what = changes(last, manifest)
         if what:
             print("\nIn this update:\n  " + "\n  ".join(what))

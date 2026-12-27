@@ -296,10 +296,41 @@ partial class Core
 
     // ---- the server
 
+    /// <summary>Whether there is a server at all, and whether this player still needs the code for it.</summary>
+    public bool Known { get { return Manifest != null && Manifest.Text("locked") != ""; } }
+    public bool Locked { get { return Known && Address() == ""; } }
+
+    /// <summary>Tries a code, and keeps it when it is the right one.</summary>
+    public bool Enter(string code)
+    {
+        if (!Known || Unlock(Manifest.Text("locked"), code) == "") return false;
+        Write(Own("code.txt"), code);
+        return true;
+    }
+
+    string Address() { return Known && File.Exists(Own("code.txt")) ? Unlock(Manifest.Text("locked"), File.ReadAllText(Own("code.txt"))) : ""; }
+
+    /// <summary>The server's address, which stands in the public list only scrambled (publish.py, lock). Empty with a wrong code.</summary>
+    static string Unlock(string locked, string code)
+    {
+        byte[] all;
+        try { all = Convert.FromBase64String(locked); } catch (FormatException) { return ""; }
+        if (all.Length != 96) return "";
+        string bare = new string(code.ToUpperInvariant().Where(one => one >= 'A' && one <= 'Z' || one >= '2' && one <= '9').ToArray());
+        using (SHA256 sha = SHA256.Create())
+        using (var hmac = new HMACSHA256(sha.ComputeHash(Encoding.UTF8.GetBytes("shingeki-no-block " + bare))))
+        {
+            Func<byte, int, byte[]> word = (kind, much) => hmac.ComputeHash(new[] { kind }.Concat(all.Take(much)).ToArray());
+            if (!word(0, 80).Take(16).SequenceEqual(all.Skip(80))) return "";
+            byte[] pad = word(1, 16).Concat(word(2, 16)).ToArray();
+            return Encoding.UTF8.GetString(all.Skip(16).Take(64).Select((one, i) => (byte)(one ^ pad[i])).ToArray()).TrimEnd('\0');
+        }
+    }
+
     /// <summary>Puts the server in the multiplayer list, and its new address in the place of the old one when it has moved.</summary>
     void Servers()
     {
-        string address = Manifest.Text("server"), near = Near(address);
+        string address = Address(), near = Near(address);
         string file = Path.Combine(Game, "servers.dat"), noted = Own("server.txt");
         if (address == "") return;
         string old = File.Exists(noted) ? File.ReadAllText(noted) : "";
@@ -342,7 +373,7 @@ partial class Core
     /// <summary>How the server is, from wherever it can be reached. Null when it is off, or when there is none.</summary>
     public Bag State()
     {
-        string address = Manifest == null ? "" : Manifest.Text("server");
+        string address = Address();
         return address == "" ? null : Ping(address) ?? Ping(Near(address));
     }
 
