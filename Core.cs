@@ -336,18 +336,18 @@ partial class Core
         string old = File.Exists(noted) ? File.ReadAllText(noted) : "";
         // Once known to be the PC that hosts, it stays so while the server is off.
         if (Ping(address) == null && (old == near || Ping(near) != null)) address = near;
-        if (!File.Exists(file))
+        byte[] list = new byte[] { 9 }.Concat(Nbt("servers")).ToArray();
+        if (old == "" || !File.Exists(file))
         {
-            var made = new List<byte> { 10, 0, 0, 9 };
-            made.AddRange(Nbt("servers"));
-            made.AddRange(new byte[] { 10, 0, 0, 0, 1, 8 });
-            made.AddRange(Nbt("ip").Concat(Nbt(address)));
-            made.Add(8);
-            made.AddRange(Nbt("name").Concat(Nbt("Shingeki no Block")));
-            made.AddRange(new byte[] { 0, 0 });
-            File.WriteAllBytes(file, made.ToArray());
+            // A list that is there already is from somebody who played before they had the code: ours goes on top of theirs.
+            byte[] all = File.Exists(file) ? File.ReadAllBytes(file) : new byte[] { 10, 0, 0 }.Concat(list).Concat(new byte[] { 10, 0, 0, 0, 0, 0 }).ToArray();
+            int at = Enumerable.Range(0, all.Length).FirstOrDefault(i => all.Skip(i).Take(list.Length).SequenceEqual(list)) + list.Length;
+            if (at == list.Length || at + 5 > all.Length) return;
+            int count = (all[at + 1] << 24 | all[at + 2] << 16 | all[at + 3] << 8 | all[at + 4]) + 1;
+            byte[] entry = new byte[] { 8 }.Concat(Nbt("ip")).Concat(Nbt(address)).Concat(new byte[] { 8 }).Concat(Nbt("name")).Concat(Nbt("Shingeki no Block")).Concat(new byte[] { 0 }).ToArray();
+            File.WriteAllBytes(file, all.Take(at).Concat(new byte[] { 10, (byte)(count >> 24), (byte)(count >> 16), (byte)(count >> 8), (byte)count }).Concat(entry).Concat(all.Skip(at + 5)).ToArray());
         }
-        else if (old != "" && old != address)
+        else if (old != address)
         {
             // Texts carry their own length and nothing around them counts bytes, so one can be swapped for another.
             byte[] all = File.ReadAllBytes(file), was = Nbt("ip").Concat(Nbt(old)).ToArray(), now = Nbt("ip").Concat(Nbt(address)).ToArray();

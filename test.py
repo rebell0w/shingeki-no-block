@@ -180,6 +180,15 @@ kept = json.loads((MC / "launcher_profiles.json").read_text("utf-8"))
 assert set(kept["profiles"]) == {"a", "shingeki-no-block"} and set(json.loads((MC / "launcher_profiles_microsoft_store.json").read_text("utf-8"))["profiles"]) == {"b", "shingeki-no-block"}, kept
 assert kept["settings"] == {"x": [1, True, None, 2.5]} and kept["profiles"]["a"]["name"] == "Größe <1>" and kept["profiles"]["shingeki-no-block"]["gameDir"] == str(HOME / "game"), kept
 
+# somebody who has servers of their own before they get the code: ours goes on top, theirs stay
+ours, head = (HOME / "game/servers.dat").read_bytes(), b"\x0a\0\0\x09" + text("servers") + b"\x0a\0\0\0"
+entry = b"\x08" + text("ip") + text("my.example.org") + b"\x08" + text("name") + text("Mine") + b"\0"
+(HOME / "game/servers.dat").write_bytes(head + b"\x01" + entry + b"\0")
+(HOME / "server.txt").unlink()
+code, log = start("--prepare")
+assert code == 0 and (HOME / "game/servers.dat").read_bytes() == head + b"\x02" + ours[len(head) + 1:-1] + entry + b"\0", log
+(HOME / "game/servers.dat").write_bytes(ours)
+
 # a NeoForge entry that was there before is the player's own, and stays
 kept["profiles"]["NeoForge"] = {"name": "mine"}
 (MC / "launcher_profiles.json").write_text(json.dumps(kept), "utf-8")
