@@ -23,7 +23,7 @@ Your other Minecraft worlds and settings are not touched. The game has its own f
 
 ## Mods it installs
 
-[Distant Horizons](https://modrinth.com/mod/distanthorizons), [Sodium](https://modrinth.com/mod/sodium), [Iris](https://modrinth.com/mod/iris), [JEI](https://modrinth.com/mod/jei) and [Complementary Reimagined](https://modrinth.com/shader/complementary-reimagined) come straight from their own pages on Modrinth.
+[Distant Horizons](https://modrinth.com/mod/distanthorizons), [Sodium](https://modrinth.com/mod/sodium), [Iris](https://modrinth.com/mod/iris), [JEI](https://modrinth.com/mod/jei), [Just Zoom](https://modrinth.com/mod/just-zoom) with [Konkrete](https://modrinth.com/mod/konkrete) and [Complementary Reimagined](https://modrinth.com/shader/complementary-reimagined) come straight from their own pages on Modrinth.
 
 This is a fan project. It is not connected to Mojang, Microsoft, or the makers of Attack on Titan.
 
