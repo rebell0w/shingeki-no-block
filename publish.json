@@ -3,5 +3,6 @@
   "game": "C:/GameDev/BeyondTheWalls",
   "server_folder": "C:/GameDev/ShingekiServer",
   "server_address": "",
-  "server_ssh": "shingeki-vps"
+  "server_ssh": "shingeki-vps",
+  "open": true
 }

@@ -82,11 +82,12 @@ class Router:
 
 def tell(address):
     """Everybody's launcher learns the address from the published list. Only that line changes, never the game."""
-    repo = json.loads((publish.HERE / "publish.json").read_text("utf-8"))["repo"]
+    settings = json.loads((publish.HERE / "publish.json").read_text("utf-8"))
+    repo, shown = settings["repo"], address if settings.get("open") and settings.get("server_ssh") else ""
     last = publish.GitHub(repo).last()
-    if not last or not last.get("server") and publish.unlock(last.get("locked", "")) == address:
+    if not last or last.get("server", "") == shown and publish.unlock(last.get("locked", "")) == address:
         return False
-    last["server"], last["locked"] = "", publish.lock(address)
+    last["server"], last["locked"] = shown, publish.lock(address)
     with tempfile.TemporaryDirectory() as work:
         publish.gh("release", "upload", f"v{last['build']}", publish.write(last, "", Path(work)), "-R", repo, "--clobber")
     return True

@@ -89,8 +89,10 @@ put("options.txt", "keys", HOME / "game")
 (CLIENT / "mods/beyondwalls-1.jar").unlink()
 (CLIENT / "mods/sodium+x.jar").unlink()
 put("mods/beyondwalls-2.jar", "two")
+was = (WEB / "latest/ShingekiNoBlock.exe").read_bytes()
 what, up = send("2")
 assert len(up) == 3 and len(theirs) == 1, up  # the mod, the launcher, the manifest
+assert (WEB / "latest/ShingekiNoBlock.exe").read_bytes() == was  # or virus scanners would not know it any more
 code, log = start()
 assert code == 0 and have() == {"mods/beyondwalls-2.jar": "two", "mods/mine.jar": "my own", "options.txt": "keys", "config/beyondwalls/far.sqlite": "far"}, (log, have())
 assert "due False" in start()[1]
@@ -178,6 +180,7 @@ code, log = start("--prepare", "--code", "AAAA-BBBB-CCCC-DDDD")
 assert code == 0 and "code False" in log and "server locked" in log and not (HOME / "code.txt").exists(), log
 code, log = start("--prepare", "--code", publish.code().lower().replace("-", " "))  # as people type it
 assert code == 0 and "code True" in log and "server 3/20" in log, log
+assert "server 3/20" in start()[1]  # typed in once, it is remembered the next time
 text = lambda s: struct.pack(">H", len(s)) + s.encode()
 assert (HOME / "game/servers.dat").read_bytes() == b"\x0a\0\0\x09" + text("servers") + b"\x0a\0\0\0\x01\x08" + text("ip") + text(first) + b"\x08" + text("name") + text("Shingeki no Block") + b"\0\0"
 kept = json.loads((MC / "launcher_profiles.json").read_text("utf-8"))
@@ -213,6 +216,9 @@ manifest, _ = publish.plan(CLIENT, old | {"server": "10.1.2.3:25580"}, place, "2
 assert manifest["server"] == "" and publish.unlock(manifest["locked"]) == "10.1.2.3:25580"
 
 # the host tells everybody a new address, once, and never openly
+settings = json.loads((publish.HERE / "publish.json").read_text("utf-8"))
+publish.HERE = ROOT
+put("publish.json", json.dumps(settings | {"open": False}), ROOT)
 sent = []
 publish.GitHub = lambda repo: type("GitHub", (), {"last": lambda self: json.loads(json.dumps(old))})()
 publish.gh = lambda *args: sent.append(Path(args[3]).read_text("utf-8"))
@@ -220,6 +226,36 @@ old["server"] = "10.1.2.3:25580"
 assert host.tell("10.1.2.3:25580") and "10.1.2.3" not in sent[0]
 old = json.loads(sent[0])
 assert not host.tell("10.1.2.3:25580") and host.tell("10.9.9.9:25580") and publish.unlock(json.loads(sent[1])["locked"]) == "10.9.9.9:25580" and len(sent) == 2
+
+# an open server at home is never told openly, a rented one is
+put("publish.json", json.dumps({"repo": "x", "open": True}), ROOT)
+assert not host.tell("10.9.9.9:25580") or "10.9.9.9" not in sent[-1]
+put("publish.json", json.dumps({"repo": "x", "open": True, "server_ssh": "there"}), ROOT)
+assert host.tell("10.9.9.9:25580") and json.loads(sent[-1])["server"] == "10.9.9.9:25580"
+
+# an open server needs no code: somebody new finds it in the list, and it can be closed again
+(HOME / "code.txt").replace(HOME / "code.kept")
+was = (HOME / "game/servers.dat").read_bytes()
+last = json.loads((WEB / "latest/manifest.json").read_text("utf-8"))
+
+
+def opened(everybody):
+    work = Path(tempfile.mkdtemp(dir=ROOT))
+    manifest, files = publish.plan(CLIENT, place.last(), place, "2", "21.1.268", first, work, modrinth, everybody=everybody)
+    said = publish.changes(place.last(), manifest)
+    place.put(manifest["build"], "2", "", files + [publish.write(manifest, "", work)])
+    return said
+
+
+assert any("nobody needs the join code" in line for line in opened(True))
+for name in ("game/servers.dat", "server.txt"):
+    (HOME / name).unlink()
+code, log = start("--prepare")
+assert code == 0 and "server 3/20" in log and first.encode() in (HOME / "game/servers.dat").read_bytes(), log
+assert any("needs the join code again" in line for line in opened(False))
+assert "server locked" in start("--prepare")[1]
+(HOME / "code.kept").replace(HOME / "code.txt")
+assert "server 3/20" in start("--prepare")[1]
 
 # a new code locks out everybody who only has the old one, and leaves their server list alone
 was = (HOME / "game/servers.dat").read_bytes()

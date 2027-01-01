@@ -157,7 +157,7 @@ def pieces(neoforge, last):
             "java": {"url": java["link"], "sha256": java["checksum"], "size": java["size"]}}
 
 
-def plan(client, last, place, version, neoforge, address, work, link=modrinth):
+def plan(client, last, place, version, neoforge, address, work, link=modrinth, everybody=False):
     """The new manifest, and the files that have to go up with it."""
     number = last.get("build", 0) + 1
     known = {file["sha256"]: file["url"] for file in last.get("files", [])}
@@ -181,14 +181,21 @@ def plan(client, last, place, version, neoforge, address, work, link=modrinth):
 
     old, code = last.get("launcher", {}), build.source()
     launcher = {"version": old.get("version", 0) + (old.get("source") != code), "source": code}
-    exe = Path(build.build(work / "ShingekiNoBlock.exe", launcher["version"]))
+    exe = work / "ShingekiNoBlock.exe"
+    if old.get("source") == code:
+        # The very same file again: Windows and virus scanners distrust every file they have not seen before, and each build is a new one to them.
+        exe.write_bytes(fetch(old["url"]))
+        if digest(exe) != old["sha256"]:
+            raise Stop("The launcher that is published now did not download properly. Try again.")
+    else:
+        build.build(exe, launcher["version"])
     launcher |= {"sha256": digest(exe), "size": exe.stat().st_size, "url": place.url(number, exe.name)}
     upload.append(exe)  # always, so that the link to the newest one keeps working
 
     address = address or last.get("server", "")
     locked = last.get("locked", "") if address in ("", unlock(last.get("locked", ""))) else lock(address)
-    # "server" stays empty: launchers from before the join code would show it, and so could anybody.
-    manifest = {"build": number, "version": version, "server": "", "locked": locked, "launcher": launcher, **pieces(neoforge, last), "files": files, "news": last.get("news", [])}
+    # "server" is the address for everybody to read, only with "open" in publish.json. Never for a server at home.
+    manifest = {"build": number, "version": version, "server": unlock(locked) if everybody and locked else "", "locked": locked, "launcher": launcher, **pieces(neoforge, last), "files": files, "news": last.get("news", [])}
     return manifest, upload
 
 
@@ -208,6 +215,8 @@ def changes(last, manifest):
         lines.append(f"changed  the launcher itself (now {manifest['launcher']['version']})")
     if last.get("locked", "") != manifest["locked"]:
         lines.append(f"changed  server address: {unlock(manifest['locked'])}, locked with the code {code()}")
+    if last.get("server", "") != manifest["server"]:
+        lines.append("changed  " + ("the server is open: nobody needs the join code" if manifest["server"] else "the server needs the join code again"))
     return lines
 
 
@@ -318,7 +327,7 @@ def main():
     last = place.last()
     with tempfile.TemporaryDirectory(dir=game / "build") as work:  # same drive, so big files need no copy
         work = Path(work)
-        manifest, files = plan(client, last, place, version, neoforge, settings["server_address"], work)
+        manifest, files = plan(client, last, place, version, neoforge, settings["server_address"], work, everybody=settings.get("open", False))
         what = changes(last, manifest)
         if what:
             print("\nIn this update:\n  " + "\n  ".join(what))

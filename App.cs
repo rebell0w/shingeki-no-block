@@ -67,7 +67,7 @@ static class App
 class Screen
 {
     const int SEGMENTS = 32;
-    const string ASK = "It is in the Discord, for people who are let in. You can play alone without it.", THANKS = "The server is open to you. Press Play, then choose Multiplayer.";
+    const string ASK = "It is in the Discord, for people who are let in. You can play alone without it.", THANKS = "Saved on this PC, so you do not have to type it in again. Press Play, then choose Multiplayer.";
     static readonly Brush LIT = Paint("#E2552F"), DARK = Paint("#332A28"), GOOD = Paint("#7FBF6A"), BAD = Paint("#8A7F76");
 
     public readonly Window Window = new Window();
@@ -375,8 +375,12 @@ class Screen
     void Server(Bag state, bool known, bool locked)
     {
         Find<Button>("Unlock").Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
-        Find<StackPanel>("CodeRow").Visibility = known ? Visibility.Visible : Visibility.Collapsed;
+        Find<StackPanel>("CodeRow").Visibility = known && (core == null || !core.Open) ? Visibility.Visible : Visibility.Collapsed;
+        // An empty box would look as if the code had been forgotten. It comes back when there is a new code.
+        TextBox code = Find<TextBox>("Code");
+        code.Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
         if (known && !locked) Find<TextBlock>("CodeSays").Text = THANKS;
+        else if (locked && Find<TextBlock>("CodeSays").Text == THANKS) { code.Clear(); Find<TextBlock>("CodeSays").Text = ASK; }
         Find<Rectangle>("Dot").Fill = state != null ? GOOD : BAD;
         Find<TextBlock>("Server").Text = state != null ? "Server online" : locked ? "Server locked" : known ? "Server offline" : "No server yet";
         Bag players = state == null ? null : state.Get("players");

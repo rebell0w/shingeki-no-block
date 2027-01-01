@@ -297,7 +297,9 @@ partial class Core
     // ---- the server
 
     /// <summary>Whether there is a server at all, and whether this player still needs the code for it.</summary>
-    public bool Known { get { return Manifest != null && Manifest.Text("locked") != ""; } }
+    public bool Known { get { return Open || Manifest != null && Manifest.Text("locked") != ""; } }
+    /// <summary>Whether everybody may come in without a code.</summary>
+    public bool Open { get { return Manifest != null && Manifest.Text("server") != ""; } }
     public bool Locked { get { return Known && Address() == ""; } }
 
     /// <summary>Tries a code, and keeps it when it is the right one.</summary>
@@ -308,7 +310,7 @@ partial class Core
         return true;
     }
 
-    string Address() { return Known && File.Exists(Own("code.txt")) ? Unlock(Manifest.Text("locked"), File.ReadAllText(Own("code.txt"))) : ""; }
+    string Address() { return Open ? Manifest.Text("server") : Known && File.Exists(Own("code.txt")) ? Unlock(Manifest.Text("locked"), File.ReadAllText(Own("code.txt"))) : ""; }
 
     /// <summary>The server's address, which stands in the public list only scrambled (publish.py, lock). Empty with a wrong code.</summary>
     static string Unlock(string locked, string code)
