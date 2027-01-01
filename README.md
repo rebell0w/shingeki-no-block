@@ -9,14 +9,14 @@ Everybody plays in the same world. Fly on wires and gas, fight titans, keep the 
 
 <table>
 <tr>
-<td width="33%" align="center"><img src="art/page/flare.webp" alt="A red flare goes up and a whole square of soldiers takes off on wires"><br><b>Red flare. Everybody up.</b></td>
-<td width="33%" align="center"><img src="art/page/ride.webp" alt="Riders meet a group of titans on a hill outside the wall"><br><b>Ride out past the wall.</b></td>
-<td width="33%" align="center"><img src="art/page/boulder.webp" alt="A titan carries a boulder down a street while soldiers cut down the titans around it"><br><b>Carry the boulder to the broken gate.</b></td>
+<td width="33%" align="center" valign="top"><img src="art/page/flare.webp" alt="A red flare goes up and a whole square of soldiers takes off on wires"><br><b>Red flare. Everybody up.</b></td>
+<td width="33%" align="center" valign="top"><img src="art/page/ride.webp" alt="Riders meet a group of titans on a hill outside the wall"><br><b>Ride out past the wall.</b></td>
+<td width="33%" align="center" valign="top"><img src="art/page/boulder.webp" alt="A titan carries a boulder down a street while soldiers cut down the titans around it"><br><b>Carry the boulder to the broken gate.</b></td>
 </tr>
 <tr>
-<td width="33%" align="center"><img src="art/page/colossal.webp" alt="Soldiers on wires circle the Colossal Titan and go for its neck"><br><b>Bring down the Colossal Titan.</b></td>
-<td width="33%" align="center"><img src="art/page/nine.webp" alt="A player becomes a titan with all nine powers"><br><b>Become a titan. Nine powers, 511 mixes.</b></td>
-<td width="33%" align="center"><img src="art/page/face.webp" alt="A player lands by parachute on the head of a staring titan"><br><b>Jump from an airship. Mind where you land.</b></td>
+<td width="33%" align="center" valign="top"><img src="art/page/colossal.webp" alt="Soldiers on wires circle the Colossal Titan and go for its neck"><br><b>Bring down the Colossal Titan.</b></td>
+<td width="33%" align="center" valign="top"><img src="art/page/nine.webp" alt="A player becomes a titan with all nine powers"><br><b>Become a titan. Nine powers, 511 mixes.</b></td>
+<td width="33%" align="center" valign="top"><img src="art/page/face.webp" alt="A player lands by parachute on the head of a staring titan"><br><b>Jump from an airship. Mind where you land.</b></td>
 </tr>
 </table>
 
