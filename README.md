@@ -30,7 +30,19 @@ You need Windows and your own Minecraft: Java Edition.
 2. Open it and press **Install**. It gets the mods and sets up Minecraft for you. The first time is about 700 MB.
 3. Minecraft's own launcher opens with *Shingeki no Block* selected. Press **Play** there.
 
-Windows may say it does not know this program, because it is not signed. Choose *More info*, then *Run anyway*.
+> [!WARNING]
+> **Your antivirus may warn you about this file.** Windows Defender has flagged the launcher as a trojan for at least one player. We believe that is a false alarm: the program is new, few people have it yet, and it is not signed with a paid certificate. Whether you trust it is up to you, so here is what it does:
+>
+> - It downloads the mods from this page and Modrinth, NeoForge from NeoForge's own site and, if you need it, Java from Adoptium. It checks every file it downloads before using it.
+> - It keeps its files in its own folder, `%LocalAppData%\ShingekiNoBlock`. In your `.minecraft` folder it adds NeoForge and a *Shingeki no Block* profile.
+> - It updates itself from this page when you open it.
+> - It never asks for your password. You sign in to Minecraft in Minecraft's own launcher, as always.
+>
+> All of its code is here to read: [Core.cs](Core.cs), [App.cs](App.cs), [Titan.cs](Titan.cs) and [Window.xaml](Window.xaml), put together by [build.py](build.py).
+>
+> Not sure? Then don't run it, and please don't turn your antivirus off for it. Ask us anything in the [Discord](https://discord.gg/b72E8yXtqG).
+
+If Windows only says it does not know this program, that is because it is not signed. If you trust it, choose *More info*, then *Run anyway*.
 
 After that, just open the launcher. It updates the game and itself.
 
