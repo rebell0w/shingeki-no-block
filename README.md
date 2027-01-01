@@ -35,6 +35,7 @@ This is a fan project. It is not connected to Mojang, Microsoft, or the makers o
 
 - `Publish update.bat` sends the newest build to everybody and to the server. It shows what will change and asks before it does anything.
 - `Host server.bat` runs the server on this PC, opens its port on the router (UPnP) and tells every launcher the address, also when it changes. Type `stop` and press S to end it, and the port is closed again.
+- With `server_ssh` in `publish.json` the server is a rented Ubuntu machine: `vps-key.ps1` lets this PC in, `vps-setup.sh` sets it up. `Publish update.bat` then warns the players, stops the server, updates it and starts it again, and `Host server.bat` starts nothing here. `fetch-backup.py FOLDER` copies the newest nightly backup to this PC.
 - The server's address is only published scrambled. `join-code.txt` holds the code that opens it. It is made by itself, is never uploaded, and both programs show it. Delete it to get a new code: then everybody needs the new one.
 - `publish.json` says where the game and the server folder are. `server_address` is only for a server that runs somewhere else.
 - `python test.py` checks installing and updating from start to finish without touching GitHub or Minecraft.

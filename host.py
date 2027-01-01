@@ -93,7 +93,10 @@ def tell(address):
 
 
 def main():
-    server = Path(json.loads((publish.HERE / "publish.json").read_text("utf-8"))["server_folder"])
+    settings = json.loads((publish.HERE / "publish.json").read_text("utf-8"))
+    if settings.get("server_ssh"):  # two servers would split the world in two, and this one would send every launcher here
+        raise publish.Stop(f"The server has moved to {settings['server_ssh']} and runs there by itself. Nothing was started here.")
+    server = Path(settings["server_folder"])
     if publish.running(server):
         raise publish.Stop("The server is already running.")
     port = int(re.search(r"^server-port=(\d+)", (server / "server.properties").read_text("utf-8"), re.M)[1])

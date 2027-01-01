@@ -1,12 +1,15 @@
 """Publishes to a folder instead of GitHub and lets the real launcher install and update from there.   python test.py"""
 import functools
 import http.server
+import io
 import json
 import os
 import shutil
 import socket
 import struct
 import subprocess
+import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -15,6 +18,7 @@ from pathlib import Path
 import build
 import host
 import publish
+import warn
 
 ROOT = Path(tempfile.mkdtemp(prefix="snb-test-"))
 CLIENT, WEB, HOME, MC, SERVER = (ROOT / name for name in ("client", "web", "home", "minecraft", "server"))
@@ -245,6 +249,40 @@ assert sorted(p.name for p in (SERVER / "mods").iterdir()) == ["admin.jar", "bey
 assert (backup / "world/level.dat").read_text() == "world" and (backup / "mods/beyondwalls-1.jar").read_text() == "one"
 with open(SERVER / "mods/admin.jar"):
     assert publish.running(SERVER)
+
+# the same on a rented machine: only what changed travels, and the lines that run over there do what serve() does here
+there = ROOT / "there"
+for path, words in {"srv/mods/beyondwalls-2.jar": "two", "srv/mods/admin.jar": "mine", "srv/world/level.dat": "world", "pack/mods/beyondwalls-2.jar": "two", "pack/mods/old.jar": "old"}.items():
+    put(path, words, there)
+put("srv/published.json", '["beyondwalls-2.jar"]', there)
+put("mods/beyondwalls-3.jar", "three", ROOT / "pack")
+asked = []
+
+
+class Near(publish.Rented):
+    FOLDER, PACK = str(there / "srv"), str(there / "pack")
+
+    def do(self, command, feed=b"", wait=0):
+        asked.append((command, feed))
+        if "sha256sum" in command:
+            return "".join(f"{publish.digest(p)}  {p.relative_to(there / 'pack').as_posix()}\n" for p in (there / "pack").rglob("*") if p.is_file())
+        if command.startswith("tar"):
+            tarfile.open(fileobj=io.BytesIO(feed)).extractall(there / "pack", filter="data")
+            asked[-1] = sorted(tarfile.open(fileobj=io.BytesIO(feed)).getnames())
+        if "rm --" in command:
+            for name in feed.decode().split("\0")[:-1]:
+                (there / "pack" / name).unlink()
+        if command == "python3 -":
+            return subprocess.run([sys.executable, "-"], input=feed, capture_output=True, check=True).stdout.decode()
+        return ""
+
+
+backup = Path(Near("x").serve(ROOT / "pack", 6))
+assert asked[1] == ["config/beyondwalls/far.sqlite", "mods/beyondwalls-3.jar"], asked[1]
+assert sorted(p.name for p in (there / "srv/mods").iterdir()) == ["admin.jar", "beyondwalls-2.jar", "beyondwalls-3.jar"] and (backup / "world/level.dat").read_text() == "world"
+
+# players who ask why are answered, others are not
+assert warn.asks("[x] [net.minecraft.server.MinecraftServer/]: <Lv 50 Somebody <Requiem>> why\n") and not warn.asks("[x] [net.minecraft.server.MinecraftServer/]: <Somebody> that is why i always go for the nape first\n")
 
 web.shutdown()
 shutil.rmtree(ROOT, ignore_errors=True)

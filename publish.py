@@ -1,6 +1,7 @@
 """Sends the game as it is in build/pack to everybody who has the launcher, and to the server.
 
-"Publish update.bat" runs this. Settings are in publish.json. What it does, in this order:
+"Publish update.bat" runs this. Settings are in publish.json; with "server_ssh" the server is a rented machine, which is
+stopped (players are warned) and started from here. What it does, in this order:
   1. compares build/pack/client with what was published last,
   2. waits until the server is stopped,
   3. puts the changed files in a new GitHub release, which stays hidden until it is complete,
@@ -8,15 +9,19 @@
 """
 import base64
 import datetime
+import functools
 import hashlib
 import hmac
+import inspect
 import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.error
@@ -241,9 +246,63 @@ def serve(pack, server, build_number):
     return backup
 
 
+class Rented:
+    """The server on a rented machine (vps-setup.sh), reached over ssh. Unlike one on this PC it is stopped and started from here."""
+
+    FOLDER = "/srv/shingeki"
+    PACK = "/srv/pack"  # what was sent last, so that only changes travel
+
+    def __init__(self, name):
+        self.name = name
+
+    def __str__(self):
+        return f"{self.name}, the rented machine"
+
+    def do(self, command, feed=b"", wait=120):
+        run = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", self.name, command], input=feed, capture_output=True, timeout=wait)
+        if run.returncode:
+            raise Stop(f"The rented machine said: {run.stderr.decode(errors='replace').strip()[-400:] or run.returncode}")
+        return run.stdout.decode(errors="replace")
+
+    def players(self):
+        """How many are on, or None when it does not say."""
+        said = self.do("systemctl -q is-active shingeki || { echo There are 0 of; exit; }; t=$(date '+%F %T'); echo list > /run/shingeki.in; sleep 2; journalctl -u shingeki -o cat --no-pager --since \"$t\"")
+        found = re.findall(r"There are (\d+) of", said)
+        return int(found[-1]) if found else None
+
+    def stop(self, why):
+        if self.players() != 0:
+            print("Somebody is playing. They are warned now, the server stops in five minutes.")
+            self.do("python3 - " + shlex.quote(why), (HERE / "warn.py").read_bytes(), 400)
+        self.do("systemctl stop shingeki", wait=240)
+
+    def start(self):
+        self.do("""t=$(date '+%F %T'); systemctl start shingeki; for i in $(seq 90); do journalctl -u shingeki -o cat --no-pager --since "$t" | grep -q 'Done (' && exit; sleep 1; done; echo 'it did not start in 90 seconds' >&2; exit 1""")
+
+    def serve(self, pack, build_number):
+        """The same as serve() does on this PC, done over there by the very same lines."""
+        files = {path.relative_to(pack).as_posix(): path for folder in ("mods", "config") for path in (pack / folder).rglob("*") if path.is_file()}
+        there = dict(reversed(line.split("  ", 1)) for line in self.do(f"mkdir -p {self.PACK}/mods {self.PACK}/config && cd {self.PACK} && find mods config -type f -exec sha256sum {{}} +").splitlines())
+        with tempfile.TemporaryFile() as sent:
+            with tarfile.open(fileobj=sent, mode="w") as tar:
+                for name, path in files.items():
+                    if there.get(name) != digest(path):
+                        tar.add(path, name)
+            sent.seek(0)
+            self.do(f"tar -xf - -C {self.PACK} --no-same-owner", sent.read(), 900)
+        gone = "".join(name + "\0" for name in there if name not in files)
+        self.do(f"cd {self.PACK} && xargs -0r rm --", gone.encode())
+        lines = "import hashlib, json, shutil, time\nfrom pathlib import Path\n" + inspect.getsource(digest) + inspect.getsource(serve) + f"print(serve(Path({self.PACK!r}), Path({self.FOLDER!r}), {int(build_number)}))\n"
+        backup = self.do("python3 -", lines.encode(), 300).strip()
+        self.do(f"find {self.FOLDER}/backups -mindepth 1 -maxdepth 1 -mtime +14 -exec rm -r {{}} +; chown -R minecraft:minecraft {self.FOLDER}")
+        return backup
+
+
 def main():
     settings = json.loads((HERE / "publish.json").read_text("utf-8"))
     game, server = Path(settings["game"]), Path(settings["server_folder"]) if settings["server_folder"] else None
+    rented = Rented(settings["server_ssh"]) if settings.get("server_ssh") else None
+    server = rented or server
     client = game / "build/pack/client"
     jars = list((client / "mods").glob("beyondwalls-*.jar"))
     if len(jars) != 1:
@@ -271,16 +330,26 @@ def main():
             server = None
         if not (what or server) or input("Go ahead? [y/n] ").strip().lower() != "y":
             raise Stop("Nothing was changed.")
-        while server and running(server):
+        news = news if what else ""
+        if rented and server:
+            rented.stop(news or "An update.")
+        while server and not rented and running(server):
             input("The server is still running. Type stop in its window, wait until it has closed, then press Enter here.")
-        if what:
-            files.append(write(manifest, news, work))
-            print("Uploading...")
-            place.put(manifest["build"], f"{version} (update {manifest['build']})", news or "Small changes.", files)
-            print("Published. Open launchers get it within five minutes, all others when they are started.")
-        if server:
-            backup = serve(game / "build/pack/server", server, manifest["build"] if what else last["build"])
-            print(f"The server has it too. The old mods and a copy of the world are in {backup}\nStart the server again when you like.")
+        try:
+            if what:
+                files.append(write(manifest, news, work))
+                print("Uploading...")
+                place.put(manifest["build"], f"{version} (update {manifest['build']})", news or "Small changes.", files)
+                print("Published. Open launchers get it within five minutes, all others when they are started.")
+            if server:
+                backup = (rented.serve if rented else functools.partial(serve, server=server))(game / "build/pack/server", build_number=manifest["build"] if what else last["build"])
+                print(f"The server has it too. The old mods and a copy of the world are in {backup}")
+        finally:
+            if rented and server:  # also when something went wrong: nobody is at that machine to start it
+                rented.start()
+                print("The server is running again.")
+        if server and not rented:
+            print("Start the server again when you like.")
 
 
 if __name__ == "__main__":
