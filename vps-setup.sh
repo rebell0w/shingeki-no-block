@@ -84,6 +84,12 @@ END
 chmod 755 /usr/local/sbin/shingeki-backup
 echo '30 10 * * * root /usr/local/sbin/shingeki-backup' > /etc/cron.d/shingeki
 
+mkdir -p /etc/needrestart/conf.d
+cat > /etc/needrestart/conf.d/shingeki.conf << 'END'
+# Updates must not throw players out. A restart of the game is always announced, see publish.py.
+$nrconf{override_rc}{qr(^shingeki)} = 0;
+END
+
 systemctl daemon-reload
 systemctl enable shingeki.service
 systemctl start shingeki.service
