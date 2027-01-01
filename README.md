@@ -1,6 +1,6 @@
 # Shingeki no Block 進撃のブロック
 
-**[Join the Discord](https://discord.gg/QbbnSPR5p)** for help, news and people to play with.
+**[Join the Discord](https://discord.gg/b72E8yXtqG)** for help, news and people to play with.
 
 ![The launcher](art/launcher.png)
 
@@ -23,7 +23,7 @@ Your other Minecraft worlds and settings are not touched. The game has its own f
 
 ## Joining the server
 
-You can play alone right away. The server is for people who are let in: they get a join code in the [Discord](https://discord.gg/QbbnSPR5p). Press *Enter join code* in the launcher and type it in once.
+You can play alone right away. The server is for people who are let in: they get a join code in the [Discord](https://discord.gg/b72E8yXtqG). Press *Enter join code* in the launcher and type it in once.
 
 ## Mods it installs
 
