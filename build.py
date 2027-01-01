@@ -7,7 +7,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 NET = Path("C:/Windows/Microsoft.NET/Framework64/v4.0.30319")
-PARTS = {"Window.xaml": HERE / "Window.xaml", **{name: HERE / "art" / name for name in ("sky.jpg", "fire1.png", "fire2.png", "titan.bin", "skin.png", "steam1.png", "steam2.png", "wall.png", "letters.png", "crumbs.png", "icon.ico")}}
+PARTS = {"Window.xaml": HERE / "Window.xaml", **{name: HERE / "art" / name for name in ("sky.jpg", "fire1.png", "fire2.png", "titan.bin", "skin.png", "steam1.png", "steam2.png", "wall.png", "letters.png", "crumbs.png", "voice.wav", "yell.wav", "icon.ico")}}
 CODE = [HERE / "Core.cs", HERE / "App.cs", HERE / "Titan.cs"]
 
 

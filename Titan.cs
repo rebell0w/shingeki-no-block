@@ -10,6 +10,10 @@ class Titan : Viewport3D
 {
     /// <summary>Seconds from one roar to the next.</summary>
     public const double ROUND = 16;
+    /// <summary>When the mouth opens for it.</summary>
+    public const double YELL = 7.45;
+    public Action Yells = delegate { };
+    double last;
     const int CHEST = 2, NECK = 3, HEAD = 4, JAW = 5, RIGHT_ARM = 6, LEFT_ARM = 9, BONES = 16;
 
     public static readonly DependencyProperty NowProperty = DependencyProperty.Register("Now", typeof(double), typeof(Titan), new PropertyMetadata(-1.0, (titan, e) => ((Titan)titan).Pose((double)e.NewValue)));
@@ -120,6 +124,8 @@ class Titan : Viewport3D
 
     void Pose(double now)
     {
+        if (last % ROUND < YELL && now % ROUND >= YELL && now > last) Yells();
+        last = now;
         double t = now % ROUND, breath = Math.Sin(now * Math.PI / 2), drift = Math.Sin(now * Math.PI / 4 + 1);
         double roar = Key(t, 0, 0, 7.3, 0, 8.0, 1, 10.2, .9, 11.3, 0), shake = roar * Math.Sin(now * 41) * .010;
         Array.Clear(turn, 0, turn.Length);

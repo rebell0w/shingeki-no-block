@@ -23,6 +23,12 @@
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="MinWidth" Value="0"/><Setter Property="Width" Value="8"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+        <Track x:Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Rectangle Fill="#8A6A5E"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
   </Grid.Resources>
   <Grid x:Name="Art" Height="695.2" VerticalAlignment="Top" ClipToBounds="True" IsHitTestVisible="False">
     <Image x:Name="sky" Stretch="Fill"/>
@@ -40,12 +46,19 @@
   <Rectangle Width="640" HorizontalAlignment="Left"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#D00B090A" Offset="0"/><GradientStop Color="#900B090A" Offset=".55"/><GradientStop Color="#000B090A" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
   <Border x:Name="Drag" Height="42" VerticalAlignment="Top" Background="#01000000"/>
   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+    <Button x:Name="Mute" Style="{StaticResource Quiet}" Width="46" Height="36"><Canvas Width="15" Height="12">
+      <Path Data="M0,4 L3,4 L7,0.5 L7,11.5 L3,8 L0,8 Z" Fill="#EDE6DA"/>
+      <Path x:Name="Loud" Data="M9.5,3.5 Q11.5,6 9.5,8.5 M12,1.5 Q15.5,6 12,10.5" Stroke="#EDE6DA" StrokeThickness="1.4"/>
+      <Path x:Name="Still" Data="M10,3.5 L15,8.5 M15,3.5 L10,8.5" Stroke="#EDE6DA" StrokeThickness="1.4"/>
+    </Canvas></Button>
     <Button x:Name="Min" Style="{StaticResource Quiet}" Width="46" Height="36" AutomationProperties.Name="Minimize"><Path Data="M0,0 L11,0" Stroke="#EDE6DA" StrokeThickness="1.4"/></Button>
     <Button x:Name="Close" Style="{StaticResource Quiet}" Width="46" Height="36" AutomationProperties.Name="Close"><Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="#EDE6DA" StrokeThickness="1.4"/></Button>
   </StackPanel>
   <Image x:Name="letters" Width="516" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="42,40,0,0"/>
   <Image x:Name="crumbs" Width="516" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="42,40,0,0" IsHitTestVisible="False" RenderTransformOrigin=".96,.35"/>
-  <StackPanel x:Name="News" Width="430" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="46,314,0,0"/>
+  <ScrollViewer x:Name="NewsRoom" Width="470" MaxHeight="276" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="36,307,0,0" Focusable="False" VerticalScrollBarVisibility="Hidden">
+    <StackPanel x:Name="News" Width="430" HorizontalAlignment="Left" Margin="10,7,0,0"/>
+  </ScrollViewer>
   <Border Height="112" VerticalAlignment="Bottom" Background="#F2100D0E" BorderBrush="#3A2A26" BorderThickness="0,1,0,0">
     <Grid Margin="42,0,30,0">
       <Grid.ColumnDefinitions><ColumnDefinition Width="232"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Media;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -78,8 +81,10 @@ class Screen
     readonly DispatcherTimer clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
     /// <summary>Everything that moves. It stands still while another window is in front, to leave the computer to the game.</summary>
     readonly Storyboard life = new Storyboard { Duration = Duration.Forever };
+    readonly SoundPlayer voice = new SoundPlayer(Inside("voice.wav")), yell = new SoundPlayer(Inside("yell.wav"));
+    Titan titan;
     int ticks;
-    bool busy;
+    bool busy, muted;
 
     static Brush Paint(string colour) { var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colour)); brush.Freeze(); return brush; }
 
@@ -119,6 +124,7 @@ class Screen
         var bar = Find<System.Windows.Controls.Primitives.UniformGrid>("Bar");
         for (int i = 0; i < SEGMENTS; i++) bar.Children.Add(new Rectangle { Margin = new Thickness(0, 0, 2, 0), Fill = DARK });
         Memory(Remembered());
+        Mute(core != null && File.Exists(MuteFile()));
         Find<TextBlock>("CodeSays").Text = ASK;
         Server(null, false, false);
         if (core == null) return;
@@ -134,6 +140,11 @@ class Screen
         Window.Icon = BitmapFrame.Create(Inside("icon.ico"));
 
         Find<Border>("Drag").MouseLeftButtonDown += delegate(object from, MouseButtonEventArgs e) { if (e.ButtonState == MouseButtonState.Pressed) Window.DragMove(); };
+        Find<Button>("Mute").Click += delegate
+        {
+            Mute(!muted);
+            if (muted) File.WriteAllText(MuteFile(), ""); else File.Delete(MuteFile());
+        };
         Find<Button>("Min").Click += delegate { Window.WindowState = WindowState.Minimized; };
         Find<Button>("Close").Click += delegate { Window.Close(); };
         Find<Button>("Options").Click += delegate { Border panel = Find<Border>("Panel"); panel.Visibility = panel.IsVisible ? Visibility.Collapsed : Visibility.Visible; };
@@ -157,6 +168,14 @@ class Screen
         {
             Window.Activated += delegate { life.Resume(root); };
             Window.Deactivated += delegate { life.Pause(root); };
+            titan.Yells = () => Play(yell);
+        }
+        else
+        {
+            // Where it stands still it yells once, after the voice.
+            var after = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            after.Tick += delegate { after.Stop(); Play(yell); };
+            Window.Loaded += delegate { after.Start(); };
         }
         clock.Tick += async delegate
         {
@@ -164,7 +183,7 @@ class Screen
             if (++ticks % 10 == 0 && !busy) await Work(false, false);
             await Ask();
         };
-        Window.Loaded += async delegate { clock.Start(); await Work(false, false); await Ask(); };
+        Window.Loaded += async delegate { Play(voice); clock.Start(); await Work(false, false); await Ask(); };
     }
 
     // ---- what moves
@@ -203,7 +222,7 @@ class Screen
     void Animate()
     {
         const string X = "RenderTransform.X", Y = "RenderTransform.Y";
-        var titan = new Titan(Inside("titan.bin"), Picture("skin.png", 0));
+        titan = new Titan(Inside("titan.bin"), Picture("skin.png", 0));
         Find<Grid>("Titan").Children.Add(titan);
         var now = new DoubleAnimation(0, 600 * Titan.ROUND, TimeSpan.FromSeconds(600 * Titan.ROUND)) { RepeatBehavior = RepeatBehavior.Forever };
         Storyboard.SetTarget(now, titan);
@@ -360,15 +379,50 @@ class Screen
         for (int i = 0; i < SEGMENTS; i++) ((Rectangle)bar.Children[i]).Fill = i < Math.Round(far * SEGMENTS) ? LIT : DARK;
     }
 
+    const double SHORT = 62;  // three lines
+    string reading;  // the version whose news are shown in full
+
+    // One of the news in full and alone, or the beginning of each.
+    void Read()
+    {
+        var all = Find<StackPanel>("News").Children.Cast<Button>().ToList();
+        if (!all.Any(item => (string)item.Tag == reading)) reading = null;
+        foreach (Button item in all)
+        {
+            bool open = (string)item.Tag == reading;
+            item.Visibility = reading == null || open ? Visibility.Visible : Visibility.Collapsed;
+            var lines = ((StackPanel)item.Content).Children.Cast<TextBlock>().ToList();
+            // The padding sticks out, so that the words stand where they would without it.
+            item.Margin = new Thickness(-10, -7, -10, open ? -7 : 6);
+            lines[1].MaxHeight = open ? double.PositiveInfinity : SHORT;
+            if (item.Focusable) ((Run)lines[0].Inlines.LastInline).Text = open ? "Show less" : "Show all";
+        }
+        var room = Find<ScrollViewer>("NewsRoom");
+        room.VerticalScrollBarVisibility = reading == null ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
+        room.ScrollToTop();
+    }
+
     void News(Bag manifest)
     {
         StackPanel news = Find<StackPanel>("News");
         news.Children.Clear();
         foreach (Bag one in manifest.List("news").Take(3))
         {
-            news.Children.Add(new TextBlock { Text = "Version " + one.Text("version") + ", " + one.Text("date"), FontSize = 13, Foreground = Paint("#F2A27F"), Margin = new Thickness(0, 0, 0, 2) });
-            news.Children.Add(new TextBlock { Text = one.Text("text"), FontSize = 15, TextWrapping = TextWrapping.Wrap, MaxHeight = 62, TextTrimming = TextTrimming.WordEllipsis, Margin = new Thickness(0, 0, 0, 13) });
+            string version = one.Text("version");
+            var head = new TextBlock { FontSize = 13, Foreground = Paint("#F2A27F"), Margin = new Thickness(0, 0, 0, 2) };
+            head.Inlines.Add("Version " + version + ", " + one.Text("date"));
+            var text = new TextBlock { Text = one.Text("text"), FontSize = 15, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.WordEllipsis };
+            text.Measure(new Size(news.Width, double.PositiveInfinity));
+            bool more = text.DesiredSize.Height > SHORT;
+            if (more) { head.Inlines.Add("    "); head.Inlines.Add(new Run { TextDecorations = TextDecorations.Underline }); }
+            var both = new StackPanel { Width = news.Width };
+            both.Children.Add(head);
+            both.Children.Add(text);
+            var item = new Button { Style = (Style)root.FindResource("Quiet"), Foreground = Paint("#EDE6DA"), Content = both, Tag = version, IsHitTestVisible = more, Focusable = more };
+            item.Click += delegate { reading = reading == version ? null : version; Read(); };
+            news.Children.Add(item);
         }
+        Read();
         Find<TextBlock>("Version").Text = "Game " + manifest.Text("version") + ", launcher " + Core.VERSION;
     }
 
@@ -389,6 +443,21 @@ class Screen
 
     string MemoryFile() { return System.IO.Path.Combine(core.Home, "memory.txt"); }
 
+    string MuteFile() { return System.IO.Path.Combine(core.Home, "muted.txt"); }
+
+    void Mute(bool quiet)
+    {
+        muted = quiet;
+        if (muted) { voice.Stop(); yell.Stop(); }
+        Find<Shape>("Loud").Visibility = muted ? Visibility.Collapsed : Visibility.Visible;
+        Find<Shape>("Still").Visibility = muted ? Visibility.Visible : Visibility.Collapsed;
+        var button = Find<Button>("Mute");
+        button.ToolTip = muted ? "Turn the sound on" : "Mute";
+        AutomationProperties.SetName(button, (string)button.ToolTip);
+    }
+
+    void Play(SoundPlayer sound) { if (!muted) sound.Play(); }
+
     int Remembered()
     {
         int kept;
@@ -408,11 +477,17 @@ class Screen
         Bag sample = Bag.Parse("{\"version\":\"0.8.0\",\"news\":[{\"version\":\"0.8.0\",\"date\":\"25 December\",\"text\":\"Wagons carry food and timber between the towns, and the people rebuild what was broken.\"},"
             + "{\"version\":\"0.7.0\",\"date\":\"25 December\",\"text\":\"The war story: eight chapters from the first red flare to the last battle.\"}]}");
         Bag online = Bag.Parse("{\"players\":{\"online\":3,\"max\":20}}");
-        for (int i = 0; i < 7; i++)
+        string tale = string.Join(" ", Enumerable.Repeat("Three jobs to choose from at the headquarters, shops at the market, and pay for every enemy soldier.", 7));
+        Bag longer = Bag.Parse("{\"version\":\"0.8.0\",\"news\":[{\"version\":\"0.8.0\",\"date\":\"25 December\",\"text\":\"" + tale + "\"},{\"version\":\"0.7.0\",\"date\":\"25 December\",\"text\":\"The war story.\"},"
+            + "{\"version\":\"0.6.0\",\"date\":\"24 December\",\"text\":\"" + tale + tale + "\"}]}");
+        for (int i = 0; i < 11; i++)
         {
             var screen = new Screen(null, null, true);
             Button go = screen.Find<Button>("Go");
-            screen.News(sample);
+            screen.News(i < 7 ? sample : longer);
+            // 7 as it comes, 8 and 9 after a click on the first and on the third, 10 after a second click
+            for (int click = i == 10 ? 2 : i > 7 ? 1 : 0; click > 0; click--)
+                ((Button)screen.Find<StackPanel>("News").Children[i == 9 ? 2 : 0]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             screen.Server(i == 1 || i == 3 ? online : null, i == 0 || i == 3 || i > 4, i > 4);
             if (i == 0) { go.Content = "INSTALL"; screen.Say("Ready to install", "About 47 MB. You need your own Minecraft: Java Edition.", -2); }
             if (i == 1) { go.Content = "ONE MOMENT"; go.IsEnabled = false; screen.Say("Downloading version 0.8.0", "58%", .58); }
@@ -420,7 +495,7 @@ class Screen
             if (i == 3) { screen.Say("Ready to play", "Version 0.8.0", -2); screen.Find<Border>("Panel").Visibility = Visibility.Visible; }
             if (i == 4) screen.Say("That did not work", "Minecraft's own launcher is not on this PC. Get it from minecraft.net/download, sign in once, then press the button again.", -2);
             if (i > 4) screen.Say("Ready to play", "Version 0.8.0", -2);
-            if (i == 6) { screen.Find<Border>("Panel").Visibility = Visibility.Visible; screen.Find<TextBox>("Code").Text = "ABCD-EFGH-JK"; }
+            if (i == 6) { screen.Mute(true); screen.Find<Border>("Panel").Visibility = Visibility.Visible; screen.Find<TextBox>("Code").Text = "ABCD-EFGH-JK"; }
             screen.life.SeekAlignedToLastTick(screen.root, TimeSpan.FromSeconds(i * 1.7), TimeSeekOrigin.BeginTime);
             screen.root.Measure(new Size(1180, 700));
             screen.root.Arrange(new Rect(0, 0, 1180, 700));
